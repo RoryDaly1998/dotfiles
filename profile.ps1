@@ -1,0 +1,181 @@
+function commit {
+    param(
+        [Parameter(Mandatory=$true, Position=0)]
+        [string]$Message
+    )
+
+    Write-Host "-> Pulling latest changes..." -ForegroundColor Cyan
+    git pull
+    if ($LASTEXITCODE -ne 0) { Write-Host "Git pull failed. Aborting." -ForegroundColor Red; return }
+
+    Write-Host "-> Staging all changes..." -ForegroundColor Cyan
+    git add .
+
+    Write-Host "-> Committing with message: '$Message'..." -ForegroundColor Cyan
+    git commit -m "$Message"
+    if ($LASTEXITCODE -ne 0) { Write-Host "Git commit failed or nothing to commit. Aborting." -ForegroundColor Red; return }
+
+    Write-Host "-> Pushing to remote..." -ForegroundColor Cyan
+    git push
+}
+
+function venv {
+    Write-Host "-> Creating virtual environment (.venv)..." -ForegroundColor Cyan
+    python -m venv .venv
+    if ($LASTEXITCODE -ne 0) { Write-Host "Failed to create virtual environment." -ForegroundColor Red; return }
+
+    Write-Host "-> Upgrading pip..." -ForegroundColor Cyan
+    .venv\Scripts\python.exe -m pip install --upgrade pip --quiet
+
+    if (Test-Path requirements.txt) {
+        Write-Host "-> Installing dependencies from requirements.txt..." -ForegroundColor Cyan
+        .venv\Scripts\python.exe -m pip install -r requirements.txt
+    } else {
+        Write-Host "-> No requirements.txt found. Skipping package installation." -ForegroundColor Yellow
+    }
+
+    Write-Host "-> Activating virtual environment..." -ForegroundColor Cyan
+    . .venv\Scripts\Activate.ps1
+}
+
+function new-python {
+    param(
+        [Parameter(Mandatory=$true, Position=0)]
+        [string]$Name
+    )
+
+    $template = "$PSScriptRoot\templates\python"
+
+    Write-Host "-> Running uv init $Name (creates the folder and a git repo)..." -ForegroundColor Cyan
+    uv init $Name
+    if ($LASTEXITCODE -ne 0) { return }
+
+    Write-Host "-> Moving into $Name..." -ForegroundColor Cyan
+    Set-Location $Name
+
+    Write-Host "-> Copying template files..." -ForegroundColor Cyan
+    Get-ChildItem "$template\files" -Force | Copy-Item -Destination . -Recurse -Force
+
+    Write-Host "-> Adding tool config to pyproject.toml..." -ForegroundColor Cyan
+    Get-Content "$template\pyproject.append.toml" -Raw | Add-Content pyproject.toml
+
+    Write-Host "-> Installing dev dependencies..." -ForegroundColor Cyan
+    uv add --dev ruff ty pytest
+}
+
+function python-check {
+    Write-Host "-> Running pytest..." -ForegroundColor Cyan
+    uv run pytest
+
+    Write-Host "-> Running ty check..." -ForegroundColor Cyan
+    uv run ty check
+
+    Write-Host "-> Running ruff check..." -ForegroundColor Cyan
+    uv run ruff check
+}
+
+function setup-computer {
+    $apps = @(
+        'GitHub.cli'
+        'Anthropic.Claude'
+        'Postman.Postman'
+        'Microsoft.VisualStudioCode'
+        'Docker.DockerDesktop'
+        'JGraph.Draw'
+        'AlDanial.Cloc'
+        'PostgreSQL.PostgreSQL.18'
+        'Rustlang.Rustup'
+        'OpenJS.NodeJS.LTS'
+        'GoLang.Go'
+        'SlackTechnologies.Slack'
+        'Microsoft.Teams'
+        'Proton.ProtonVPN'
+        'Zoom.Zoom.EXE'
+        'Unity.UnityHub'
+        'Spotify.Spotify'
+        'Hashicorp.Terraform'
+        'Microsoft.PowerShell'
+    )
+    $extensions = @(
+        'anthropic.claude-code'
+        'coderabbit.coderabbit-vscode'
+        'fastapilabs.fastapi-vscode'
+        'hediet.vscode-drawio'
+        'ms-python.python'
+        'ms-toolsai.jupyter'
+        'charliermarsh.ruff'
+        'astral-sh.ty'
+        'rust-lang.rust-analyzer'
+        'golang.go'
+        'ms-azuretools.vscode-containers'
+        'github.vscode-pull-request-github'
+        'pustelto.bracketeer'
+    )
+
+    foreach ($app in $apps) {
+        Write-Host "-> Installing $app..." -ForegroundColor Cyan
+        winget install --id $app --exact --accept-package-agreements --accept-source-agreements
+    }
+
+    Write-Host "-> Installing MSVC C++ build tools (needed by Rust, large download)..." -ForegroundColor Cyan
+    winget install --id Microsoft.VisualStudio.BuildTools --exact --accept-package-agreements --accept-source-agreements --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+
+    Write-Host "-> Installing Claude Code CLI..." -ForegroundColor Cyan
+    irm https://claude.ai/install.ps1 | iex
+
+    Write-Host "-> Installing uv..." -ForegroundColor Cyan
+    irm https://astral.sh/uv/install.ps1 | iex
+
+    foreach ($dir in "$env:LOCALAPPDATA\Programs\draw.io", "$env:ProgramFiles\PostgreSQL\18\bin") {
+        $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        if ($userPath -notlike "*$dir*") {
+            Write-Host "-> Adding $dir to PATH..." -ForegroundColor Cyan
+            [Environment]::SetEnvironmentVariable('Path', "$userPath;$dir", 'User')
+        }
+    }
+
+    Write-Host "-> Reloading PATH so the new commands are found..." -ForegroundColor Cyan
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+
+    Write-Host "-> Installing the stable Rust toolchain..." -ForegroundColor Cyan
+    rustup default stable
+
+    Write-Host "-> Installing Python with uv..." -ForegroundColor Cyan
+    uv python install --default
+
+    Write-Host "-> Loading this profile in PowerShell 7..." -ForegroundColor Cyan
+    $pwshProfile = [Environment]::GetFolderPath('MyDocuments') + '\PowerShell\Microsoft.PowerShell_profile.ps1'
+    $hook = '. "$HOME\dotfiles\profile.ps1"'
+    New-Item -ItemType Directory -Force (Split-Path $pwshProfile) | Out-Null
+    if (-not (Test-Path $pwshProfile) -or -not (Select-String -Path $pwshProfile -SimpleMatch $hook -Quiet)) {
+        Add-Content $pwshProfile $hook
+    }
+
+    $terminalSettings = "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json"
+    if (Test-Path $terminalSettings) {
+        Write-Host "-> Making PowerShell 7 the default in Windows Terminal..." -ForegroundColor Cyan
+        $settings = [IO.File]::ReadAllText($terminalSettings) -replace '"defaultProfile":\s*"[^"]*"', '"defaultProfile": "{574e775e-4f2a-5b96-ac1e-a2962a402336}"'
+        [IO.File]::WriteAllText($terminalSettings, $settings)
+    } else {
+        Write-Host "-> Windows Terminal settings not found: open Windows Terminal once, then run setup-computer again to make PowerShell 7 the default." -ForegroundColor Yellow
+    }
+
+    foreach ($extension in $extensions) {
+        Write-Host "-> Installing VS Code extension $extension..." -ForegroundColor Cyan
+        code --install-extension $extension
+    }
+}
+
+function view-dotfiles { code "$HOME\dotfiles" }
+
+function lsfunc {
+    Write-Host @"
+commit "message"   Pull, stage all, commit and push
+venv               Create and activate .venv, install requirements.txt if present
+new-python <name>  New uv project with the Python template, ruff, ty and pytest
+python-check       Run pytest, ty and ruff in the current project
+setup-computer     Install dev apps and VS Code extensions
+view-dotfiles      Open this dotfiles repo in VS Code
+lsfunc             Show this list
+"@
+}
