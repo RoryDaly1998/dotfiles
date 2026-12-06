@@ -1,3 +1,5 @@
+function view-dotfiles { code "$HOME\dotfiles" }
+
 function commit {
     param(
         [Parameter(Mandatory=$true, Position=0)]
@@ -19,23 +21,17 @@ function commit {
     git push
 }
 
-function venv {
-    Write-Host "-> Creating virtual environment (.venv)..." -ForegroundColor Cyan
-    python -m venv .venv
-    if ($LASTEXITCODE -ne 0) { Write-Host "Failed to create virtual environment." -ForegroundColor Red; return }
-
-    Write-Host "-> Upgrading pip..." -ForegroundColor Cyan
-    .venv\Scripts\python.exe -m pip install --upgrade pip --quiet
-
-    if (Test-Path requirements.txt) {
-        Write-Host "-> Installing dependencies from requirements.txt..." -ForegroundColor Cyan
-        .venv\Scripts\python.exe -m pip install -r requirements.txt
-    } else {
-        Write-Host "-> No requirements.txt found. Skipping package installation." -ForegroundColor Yellow
-    }
-
-    Write-Host "-> Activating virtual environment..." -ForegroundColor Cyan
-    . .venv\Scripts\Activate.ps1
+function lsfunc {
+    Write-Host @"
+commit "message"   Pull, stage all, commit and push
+venv               Create and activate .venv, install requirements.txt if present
+new-python <name>  New uv project with the Python template, ruff, ty and pytest
+python-check       Run pytest, ty and ruff in the current project
+setup-computer     Install dev apps and VS Code extensions
+upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
+view-dotfiles      Open this dotfiles repo in VS Code
+lsfunc             Show this list
+"@
 }
 
 function new-python {
@@ -186,17 +182,21 @@ function upgrade-apps {
     code --update-extensions
 }
 
-function view-dotfiles { code "$HOME\dotfiles" }
+function venv {
+    Write-Host "-> Creating virtual environment (.venv)..." -ForegroundColor Cyan
+    python -m venv .venv
+    if ($LASTEXITCODE -ne 0) { Write-Host "Failed to create virtual environment." -ForegroundColor Red; return }
 
-function lsfunc {
-    Write-Host @"
-commit "message"   Pull, stage all, commit and push
-venv               Create and activate .venv, install requirements.txt if present
-new-python <name>  New uv project with the Python template, ruff, ty and pytest
-python-check       Run pytest, ty and ruff in the current project
-setup-computer     Install dev apps and VS Code extensions
-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
-view-dotfiles      Open this dotfiles repo in VS Code
-lsfunc             Show this list
-"@
+    Write-Host "-> Upgrading pip..." -ForegroundColor Cyan
+    .venv\Scripts\python.exe -m pip install --upgrade pip --quiet
+
+    if (Test-Path requirements.txt) {
+        Write-Host "-> Installing dependencies from requirements.txt..." -ForegroundColor Cyan
+        .venv\Scripts\python.exe -m pip install -r requirements.txt
+    } else {
+        Write-Host "-> No requirements.txt found. Skipping package installation." -ForegroundColor Yellow
+    }
+
+    Write-Host "-> Activating virtual environment..." -ForegroundColor Cyan
+    . .venv\Scripts\Activate.ps1
 }

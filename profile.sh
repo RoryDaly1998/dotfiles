@@ -1,3 +1,5 @@
+alias view-dotfiles='code ~/dotfiles'
+
 commit() {
   if [ -z "$1" ]; then echo "Usage: commit \"message\""; return 1; fi
 
@@ -14,22 +16,17 @@ commit() {
   git push
 }
 
-venv() {
-  echo "-> Creating virtual environment (.venv)..."
-  python3 -m venv .venv || { echo "Failed to create virtual environment."; return 1; }
-
-  echo "-> Upgrading pip..."
-  .venv/bin/python -m pip install --upgrade pip --quiet
-
-  if [ -f requirements.txt ]; then
-    echo "-> Installing dependencies from requirements.txt..."
-    .venv/bin/python -m pip install -r requirements.txt
-  else
-    echo "-> No requirements.txt found. Skipping package installation."
-  fi
-
-  echo "-> Activating virtual environment..."
-  . .venv/bin/activate
+lsfunc() {
+  cat <<'LIST'
+commit "message"   Pull, stage all, commit and push
+venv               Create and activate .venv, install requirements.txt if present
+new-python <name>  New uv project with the Python template, ruff, ty and pytest
+python-check       Run pytest, ty and ruff in the current project
+setup-computer     Install dev apps and VS Code extensions
+upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
+view-dotfiles      Open this dotfiles repo in VS Code
+lsfunc             Show this list
+LIST
 }
 
 new-python() {
@@ -158,17 +155,20 @@ upgrade-apps() {
   code --update-extensions
 }
 
-alias view-dotfiles='code ~/dotfiles'
+venv() {
+  echo "-> Creating virtual environment (.venv)..."
+  python3 -m venv .venv || { echo "Failed to create virtual environment."; return 1; }
 
-lsfunc() {
-  cat <<'LIST'
-commit "message"   Pull, stage all, commit and push
-venv               Create and activate .venv, install requirements.txt if present
-new-python <name>  New uv project with the Python template, ruff, ty and pytest
-python-check       Run pytest, ty and ruff in the current project
-setup-computer     Install dev apps and VS Code extensions
-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
-view-dotfiles      Open this dotfiles repo in VS Code
-lsfunc             Show this list
-LIST
+  echo "-> Upgrading pip..."
+  .venv/bin/python -m pip install --upgrade pip --quiet
+
+  if [ -f requirements.txt ]; then
+    echo "-> Installing dependencies from requirements.txt..."
+    .venv/bin/python -m pip install -r requirements.txt
+  else
+    echo "-> No requirements.txt found. Skipping package installation."
+  fi
+
+  echo "-> Activating virtual environment..."
+  . .venv/bin/activate
 }
