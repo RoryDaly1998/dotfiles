@@ -11,7 +11,7 @@ Python source is written to these standards and reviewed against them. Test code
 
 - **Simplicity**: write the simplest code that does the job. No speculative features, configuration or layers. No clever tricks where plain code works.
 - **Separation of concerns**: each function, method and class does one thing. Keep I/O, parsing, business logic and presentation apart.
-- **DRY and abstraction**: extract repeated logic into a well-named function or class, and reuse existing helpers instead of re-implementing 
+- **DRY and abstraction**: extract repeated logic into a well-named function or class, and reuse existing helpers instead of re-implementing them. Avoid leaky, wrong-level or premature abstractions.
 - **File organisation**: each module has one clear responsibility. Group related modules into packages.
 
 ## Naming
@@ -32,4 +32,11 @@ Python source is written to these standards and reviewed against them. Test code
 
 ## Tooling
 
-- Code passes the project's ruff lint, ruff format and ty configuration.
+- Code passes the project's ruff lint, ruff format and ty configuration. Unless the project configures other commands, check with:
+
+  ```
+  uv run ruff check .
+  uv run ruff format --check .
+  uv run ty check
+  uv run pytest
+  ```

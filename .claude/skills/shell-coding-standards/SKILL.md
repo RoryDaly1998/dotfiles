@@ -41,4 +41,4 @@ Shell and PowerShell code is written to these standards and reviewed against the
 ## Tooling
 
 - bash/zsh: `bash -n <script>` passes, and so does `zsh -n <script>` for scripts that must also run in zsh. `shellcheck <script>` passes; add `--shell=bash` for files without a shebang line.
-- PowerShell: the parser reports no errors, and `Invoke-ScriptAnalyzer -Path <script>` passes. Ignore a warning only when it conflicts with a convention in the repo's `CLAUDE.md`.
+- PowerShell: the parser reports no errors (`$errors = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("<full path to script>", [ref]$null, [ref]$errors); $errors` prints nothing), and `Invoke-ScriptAnalyzer -Path <script>` passes. Ignore a warning only when it conflicts with a convention in the repo's `CLAUDE.md`.

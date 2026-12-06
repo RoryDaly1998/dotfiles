@@ -36,7 +36,7 @@ Follow every rule below when writing new tests or refactoring existing ones.
 
 - A test covers **only the logic of the function under test**. Replace every external command it runs (`git`, `curl`, package managers, `sudo` and so on) and every other function it calls.
 - **A test must never install, upgrade, push or change system settings for real.** Check that each stub is actually called. A stub that's never hit may mean the real command ran instead.
-- Pester: replace commands with `Mock <command> { }` and check calls with `Should -Invoke`. Set `$global:LASTEXITCODE` inside a mock to simulate success or failure.
+- Pester: replace commands with `Mock <command> { }` and check calls with `Should -Invoke`. Outside Pester, built-in aliases (such as `irm` and `iex`) take priority over functions with the same name, so remove the alias before stubbing one with a function. Set `$global:LASTEXITCODE` inside a mock to simulate success or failure.
 - bats: define a function with the command's name that records its arguments, e.g. `git() { echo "$*" >> "$BATS_TEST_TMPDIR/git_calls"; }`, then check the recorded file. Fake the OS with `uname() { echo Darwin; }`.
 - Put a stub at the narrowest scope that covers every test that uses it: inside the test if only one test uses it; in `BeforeEach` inside the `Describe` (Pester) or in `setup()` (bats) if several do.
 - Functions that create or change files run in a temporary folder: `$TestDrive` in Pester, `$BATS_TEST_TMPDIR` in bats.
