@@ -1,5 +1,6 @@
 alias view-dotfiles='code ~/dotfiles'
 
+
 commit() {
   if [ -z "$1" ]; then echo "Usage: commit \"message\""; return 1; fi
 
@@ -16,6 +17,7 @@ commit() {
   git push
 }
 
+
 lsfunc() {
   cat <<'LIST'
 commit "message"   Pull, stage all, commit and push
@@ -29,6 +31,7 @@ view-dotfiles      Open this dotfiles repo in VS Code
 lsfunc             Show this list
 LIST
 }
+
 
 new-python() {
   if [ -z "$1" ]; then echo "Usage: new-python <name>"; return 1; fi
@@ -50,6 +53,7 @@ new-python() {
   uv add --dev ruff ty pytest
 }
 
+
 publish-repo() {
   local name visibility=private
   name="$(basename "$PWD")"
@@ -58,6 +62,7 @@ publish-repo() {
   echo "-> Creating $visibility GitHub repo '$name' and pushing to it..."
   gh repo create "$name" --source=. "--$visibility" --push
 }
+
 
 python-check() {
   echo "-> Running pytest..."
@@ -69,6 +74,7 @@ python-check() {
   echo "-> Running ruff check..."
   uv run ruff check
 }
+
 
 setup-computer() {
   local mac_apps=(
@@ -139,6 +145,7 @@ setup-computer() {
   done
 }
 
+
 upgrade-apps() {
   if [ "$(uname -s)" = "Darwin" ]; then
     echo "-> Upgrading all Homebrew apps..."
@@ -164,6 +171,7 @@ upgrade-apps() {
   echo "-> Upgrading VS Code extensions..."
   code --update-extensions
 }
+
 
 venv() {
   echo "-> Creating virtual environment (.venv)..."

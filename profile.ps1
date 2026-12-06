@@ -1,5 +1,6 @@
 function view-dotfiles { code "$HOME\dotfiles" }
 
+
 function commit {
     param(
         [Parameter(Mandatory=$true, Position=0)]
@@ -21,6 +22,7 @@ function commit {
     git push
 }
 
+
 function lsfunc {
     Write-Host @"
 commit "message"   Pull, stage all, commit and push
@@ -34,6 +36,7 @@ view-dotfiles      Open this dotfiles repo in VS Code
 lsfunc             Show this list
 "@
 }
+
 
 function new-python {
     param(
@@ -60,6 +63,7 @@ function new-python {
     uv add --dev ruff ty pytest
 }
 
+
 function publish-repo {
     param([switch]$Public)
 
@@ -69,6 +73,7 @@ function publish-repo {
     Write-Host "-> Creating $visibility GitHub repo '$name' and pushing to it..." -ForegroundColor Cyan
     gh repo create $name --source=. "--$visibility" --push
 }
+
 
 function python-check {
     Write-Host "-> Running pytest..." -ForegroundColor Cyan
@@ -80,6 +85,7 @@ function python-check {
     Write-Host "-> Running ruff check..." -ForegroundColor Cyan
     uv run ruff check
 }
+
 
 function setup-computer {
     $apps = @(
@@ -173,6 +179,7 @@ function setup-computer {
     }
 }
 
+
 function upgrade-apps {
     Write-Host "-> Upgrading all winget apps..." -ForegroundColor Cyan
     winget upgrade --all --accept-package-agreements --accept-source-agreements
@@ -192,6 +199,7 @@ function upgrade-apps {
     Write-Host "-> Upgrading VS Code extensions..." -ForegroundColor Cyan
     code --update-extensions
 }
+
 
 function venv {
     Write-Host "-> Creating virtual environment (.venv)..." -ForegroundColor Cyan
