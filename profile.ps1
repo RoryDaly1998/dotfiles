@@ -108,6 +108,7 @@ function setup-computer {
         'Spotify.Spotify'
         'Hashicorp.Terraform'
         'Microsoft.PowerShell'
+        'Google.Chrome'
     )
     $extensions = @(
         'anthropic.claude-code'

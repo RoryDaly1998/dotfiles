@@ -79,12 +79,12 @@ python-check() {
 setup-computer() {
   local mac_apps=(
     git gh claude postman visual-studio-code docker-desktop drawio cloc postgresql@18
-    node go slack microsoft-teams protonvpn zoom unity-hub spotify hashicorp/tap/terraform
+    node go slack microsoft-teams protonvpn zoom unity-hub spotify hashicorp/tap/terraform google-chrome
   )
   local arch_apps=(
     github-cli postman-bin visual-studio-code-bin docker docker-compose drawio-desktop
     cloc postgresql rustup base-devel nodejs npm go slack-desktop teams-for-linux-bin
-    proton-vpn-gtk-app zoom unityhub spotify-launcher terraform
+    proton-vpn-gtk-app zoom unityhub spotify-launcher terraform google-chrome
   )
   local extensions=(
     anthropic.claude-code coderabbit.coderabbit-vscode fastapilabs.fastapi-vscode
