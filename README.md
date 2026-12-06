@@ -38,6 +38,7 @@ Open a new terminal.
 | `new-python <name>` | `uv init <name>` (creates the folder and a git repo), moves into it, copies in `templates/python`, adds ruff, ty and pytest as dev dependencies |
 | `python-check` | Runs pytest, ty and ruff in the current project |
 | `setup-computer` | Installs the dev apps and VS Code extensions listed in the function |
+| `upgrade-apps` | Upgrades everything winget/brew/yay installed, plus Claude Code, uv, Rust, uv's Python and VS Code extensions |
 | `view-dotfiles` | Opens `~/dotfiles` in VS Code |
 | `lsfunc` | Lists these commands with a short description |
 

@@ -132,6 +132,32 @@ setup-computer() {
   done
 }
 
+upgrade-apps() {
+  if [ "$(uname -s)" = "Darwin" ]; then
+    echo "-> Upgrading all Homebrew apps..."
+    brew update
+    brew upgrade
+  else
+    echo "-> Upgrading all Arch packages..."
+    yay -Syu
+  fi
+
+  echo "-> Upgrading Claude Code..."
+  claude update
+
+  echo "-> Upgrading uv..."
+  uv self update
+
+  echo "-> Upgrading Rust..."
+  rustup update
+
+  echo "-> Upgrading Python installed by uv..."
+  uv python upgrade
+
+  echo "-> Upgrading VS Code extensions..."
+  code --update-extensions
+}
+
 alias view-dotfiles='code ~/dotfiles'
 
 lsfunc() {
@@ -141,6 +167,7 @@ venv               Create and activate .venv, install requirements.txt if presen
 new-python <name>  New uv project with the Python template, ruff, ty and pytest
 python-check       Run pytest, ty and ruff in the current project
 setup-computer     Install dev apps and VS Code extensions
+upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
 view-dotfiles      Open this dotfiles repo in VS Code
 lsfunc             Show this list
 LIST

@@ -166,6 +166,26 @@ function setup-computer {
     }
 }
 
+function upgrade-apps {
+    Write-Host "-> Upgrading all winget apps..." -ForegroundColor Cyan
+    winget upgrade --all --accept-package-agreements --accept-source-agreements
+
+    Write-Host "-> Upgrading Claude Code..." -ForegroundColor Cyan
+    claude update
+
+    Write-Host "-> Upgrading uv..." -ForegroundColor Cyan
+    uv self update
+
+    Write-Host "-> Upgrading Rust..." -ForegroundColor Cyan
+    rustup update
+
+    Write-Host "-> Upgrading Python installed by uv..." -ForegroundColor Cyan
+    uv python upgrade
+
+    Write-Host "-> Upgrading VS Code extensions..." -ForegroundColor Cyan
+    code --update-extensions
+}
+
 function view-dotfiles { code "$HOME\dotfiles" }
 
 function lsfunc {
@@ -175,6 +195,7 @@ venv               Create and activate .venv, install requirements.txt if presen
 new-python <name>  New uv project with the Python template, ruff, ty and pytest
 python-check       Run pytest, ty and ruff in the current project
 setup-computer     Install dev apps and VS Code extensions
+upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
 view-dotfiles      Open this dotfiles repo in VS Code
 lsfunc             Show this list
 "@
