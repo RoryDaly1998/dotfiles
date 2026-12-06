@@ -22,7 +22,7 @@ lsfunc() {
   cat <<'LIST'
 commit "message"   Pull, stage all, commit and push
 venv               Create and activate .venv, install requirements.txt if present
-new-python <name>  New uv project with the Python template, ruff, ty and pytest
+new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
 publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
 python-check       Run pytest, ty and ruff in the current project
 setup-computer     Install dev apps and VS Code extensions
@@ -50,7 +50,7 @@ new-python() {
   cat "$template/pyproject.append.toml" >> pyproject.toml
 
   echo "-> Installing dev dependencies..."
-  uv add --dev ruff ty pytest
+  uv add --dev ruff ty pytest pytest-mock
 }
 
 

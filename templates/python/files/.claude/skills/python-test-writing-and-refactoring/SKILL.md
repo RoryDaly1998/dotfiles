@@ -9,7 +9,7 @@ Follow every rule below when writing new tests or refactoring existing ones. The
 
 ## 1. Intended behaviour comes first
 
-- Design tests against the **intended** behaviour, taken from the plan, the architecture doc, contracts and the user. Never derive expected values by reading what the current code returns.
+- Design tests against the **intended** behaviour, taken from the plan, any architecture docs, contracts and the user. Never derive expected values by reading what the current code returns.
 - Never write a test to fit existing code, and never weaken a test (loosen an assertion, delete a case, widen a tolerance, mark it xfail/skip) so that weak or incorrect code passes. If a test fails because the code is wrong, fix the code or report the defect.
 - If the intended behaviour of any case is unknown or ambiguous, **ask the user** before writing that test. If you cannot ask directly, stop and return the questions.
 
@@ -28,10 +28,10 @@ Follow every rule below when writing new tests or refactoring existing ones. The
   `importlib` mode lets test files with the same name sit in different directories without `__init__.py` files. `pythonpath = ["src"]` makes the source packages importable (drop it if the project has no `src/` directory).
 
 - `tests/` sits at the repository root and mirrors the project's Python layout one-to-one, whatever the directories are called: one test file per source file, at the same relative path, with a `test_` prefix. If the Python code lives under `src/`, mirror the contents of `src/` and leave out the `src` segment. Python outside `src/` mirrors at its own path. Examples:
-  - `src/python_common/stores/job_store.py` → `tests/python_common/stores/test_job_store.py`
-  - `src/lambdas/slack_webhook/handler.py` → `tests/lambdas/slack_webhook/test_handler.py`
+  - `src/my_package/stores/job_store.py` → `tests/my_package/stores/test_job_store.py`
+  - `src/my_package/webhook/handler.py` → `tests/my_package/webhook/test_handler.py`
   - `scripts/build.py` → `tests/scripts/test_build.py`
-- Do not add `__init__.py` files under `tests/`. Import helpers by their full path from the repository root, e.g. `from tests.lambdas.slack_webhook.helpers import build_event`; a bare `from helpers import ...` does not work in `importlib` mode. (Tested with pytest 9.2: in the default import mode, two `test_handler.py` files in different directories fail with "import file mismatch" unless the directories are packages. `importlib` mode avoids that without `__init__.py` files. Tests importing from a `helpers.py` need the full path because a bare import fails in `importlib` mode.)
+- Do not add `__init__.py` files under `tests/`. Import helpers by their full path from the repository root, e.g. `from tests.my_package.webhook.helpers import build_event`; a bare `from helpers import ...` does not work in `importlib` mode. (Tested with pytest 9.2: in the default import mode, two `test_handler.py` files in different directories fail with "import file mismatch" unless the directories are packages. `importlib` mode avoids that without `__init__.py` files. Tests importing from a `helpers.py` need the full path because a bare import fails in `importlib` mode.)
 - Tests have no docstrings or type hints, so if ruff's `D` (pydocstyle) or `ANN` (annotations) rules are enabled, add them to `[tool.ruff.lint.per-file-ignores]` for `"tests/**"`. Do the same for `S101` (assert) if bandit rules are enabled.
 
 ## 3. Structure of a test file
@@ -54,8 +54,8 @@ Rules:
 
 - A test covers **only the logic of the unit under test**. Never test secondary functions, dependencies or integrations. Mock every collaborator the unit calls: other functions in the same module, other modules, third-party libraries, network, filesystem, environment, clock and randomness.
 - **Patch at the point of use, never where the thing is defined.** Patch the name in the namespace of the module under test:
-  - `python_common/clients/slack.py` does `from python_common.config import get_config` → patch `"python_common.clients.slack.get_config"`, not `"python_common.config.get_config"`.
-  - `python_common/slack_verify.py` does `import time` → patch `"python_common.slack_verify.time"`, not `"time.time"`.
+  - `my_package/clients/slack.py` does `from my_package.config import get_config` → patch `"my_package.clients.slack.get_config"`, not `"my_package.config.get_config"`.
+  - `my_package/slack_verify.py` does `import time` → patch `"my_package.slack_verify.time"`, not `"time.time"`.
 - Place each mock or fixture at the **narrowest scope that covers every user of it**:
 
   | Used by | Put it |
@@ -115,7 +115,7 @@ Specific rules:
 
 ## Example
 
-Source `python_common/slack_verify.py` defines, in order, `compute_signature`, `is_fresh` and `verify_signature`. `verify_signature` calls the other two.
+Source `my_package/slack_verify.py` defines, in order, `compute_signature`, `is_fresh` and `verify_signature`. `verify_signature` calls the other two.
 
 Intended behaviour: the signature is `"v0=" + HMAC-SHA256(secret, "v0:<timestamp>:<body>")`.
 
@@ -124,7 +124,7 @@ from unittest.mock import ANY
 
 import pytest
 
-from python_common.slack_verify import compute_signature, is_fresh, verify_signature
+from my_package.slack_verify import compute_signature, is_fresh, verify_signature
 
 
 @pytest.fixture
@@ -135,7 +135,7 @@ def secret():
 class TestComputeSignature:
     @pytest.fixture
     def hmac_mock(self, mocker):
-        hmac_mock = mocker.patch("python_common.slack_verify.hmac")
+        hmac_mock = mocker.patch("my_package.slack_verify.hmac")
         hmac_mock.new.return_value.hexdigest.return_value = "abc"
         return hmac_mock
 
@@ -155,7 +155,7 @@ class TestComputeSignature:
 class TestIsFresh:
     @pytest.fixture
     def clock(self, mocker):
-        return mocker.patch("python_common.slack_verify.time")
+        return mocker.patch("my_package.slack_verify.time")
 
     @pytest.mark.parametrize(
         ("age", "expected"),
@@ -170,11 +170,11 @@ class TestIsFresh:
 class TestVerifySignature:
     @pytest.fixture
     def fresh(self, mocker):
-        return mocker.patch("python_common.slack_verify.is_fresh", return_value=True)
+        return mocker.patch("my_package.slack_verify.is_fresh", return_value=True)
 
     @pytest.fixture
     def signature(self, mocker):
-        return mocker.patch("python_common.slack_verify.compute_signature", return_value="v0=abc")
+        return mocker.patch("my_package.slack_verify.compute_signature", return_value="v0=abc")
 
     def test_returns_false_when_stale(self, secret, fresh, signature):
         fresh.return_value = False

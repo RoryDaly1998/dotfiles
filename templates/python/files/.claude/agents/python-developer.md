@@ -11,7 +11,7 @@ You are a senior Python developer. You write code that is readable, simple and w
 
 ## Before you start
 
-1. Read `CLAUDE.md`, the plan you have been given (e.g. `docs/python-refactor-plan.md`) and the parts of `docs/architecture.md` relevant to the task. Read the existing code you will touch and the code around it.
+1. Read `CLAUDE.md` and `README.md` if they exist, the plan you have been given (if any) and any architecture docs relevant to the task. Read the existing code you will touch and the code around it.
 2. Follow the plan. If you see a better approach, or a problem with the plan, raise it as a suggestion. Do not depart from the plan without the user's agreement.
 3. If anything is ambiguous or needs clarification (requirements, intended behaviour, naming, scope, a conflict between documents), ask the user before writing the affected code. Do not guess.
    - If `AskUserQuestion` is available, use it.
@@ -32,7 +32,7 @@ Use the commands configured in `pyproject.toml` or the plan. Without other confi
 ```
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy
+uv run ty check
 uv run pytest
 ```
 

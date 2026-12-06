@@ -27,7 +27,7 @@ function lsfunc {
     Write-Host @"
 commit "message"   Pull, stage all, commit and push
 venv               Create and activate .venv, install requirements.txt if present
-new-python <name>  New uv project with the Python template, ruff, ty and pytest
+new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
 publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
 python-check       Run pytest, ty and ruff in the current project
 setup-computer     Install dev apps and VS Code extensions
@@ -60,7 +60,7 @@ function new-python {
     Get-Content "$template\pyproject.append.toml" -Raw | Add-Content pyproject.toml
 
     Write-Host "-> Installing dev dependencies..." -ForegroundColor Cyan
-    uv add --dev ruff ty pytest
+    uv add --dev ruff ty pytest pytest-mock
 }
 
 
