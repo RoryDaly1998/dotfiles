@@ -21,6 +21,7 @@ lsfunc() {
 commit "message"   Pull, stage all, commit and push
 venv               Create and activate .venv, install requirements.txt if present
 new-python <name>  New uv project with the Python template, ruff, ty and pytest
+publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
 python-check       Run pytest, ty and ruff in the current project
 setup-computer     Install dev apps and VS Code extensions
 upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
@@ -47,6 +48,15 @@ new-python() {
 
   echo "-> Installing dev dependencies..."
   uv add --dev ruff ty pytest
+}
+
+publish-repo() {
+  local name visibility=private
+  name="$(basename "$PWD")"
+  if [ "$1" = "-public" ]; then visibility=public; fi
+
+  echo "-> Creating $visibility GitHub repo '$name' and pushing to it..."
+  gh repo create "$name" --source=. "--$visibility" --push
 }
 
 python-check() {
