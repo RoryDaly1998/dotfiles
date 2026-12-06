@@ -28,6 +28,7 @@ function lsfunc {
 commit "message"   Pull, stage all, commit and push
 venv               Create and activate .venv, install requirements.txt if present
 new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
+new-shell <name>   New shell project with git and the shell template
 publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
 python-check       Run pytest, ty and ruff in the current project
 setup-computer     Install dev apps and VS Code extensions
@@ -54,6 +55,7 @@ function new-python {
     Set-Location $Name
 
     Write-Host "-> Copying template files..." -ForegroundColor Cyan
+    Get-ChildItem "$PSScriptRoot\templates\common\files" -Force | Copy-Item -Destination . -Recurse -Force
     Get-ChildItem "$template\files" -Force | Copy-Item -Destination . -Recurse -Force
 
     Write-Host "-> Adding tool config to pyproject.toml..." -ForegroundColor Cyan
@@ -61,6 +63,27 @@ function new-python {
 
     Write-Host "-> Installing dev dependencies..." -ForegroundColor Cyan
     uv add --dev ruff ty pytest pytest-mock
+}
+
+
+function new-shell {
+    param(
+        [Parameter(Mandatory=$true, Position=0)]
+        [string]$Name
+    )
+
+    Write-Host "-> Creating folder $Name..." -ForegroundColor Cyan
+    New-Item -ItemType Directory $Name -ErrorAction Stop | Out-Null
+
+    Write-Host "-> Moving into $Name..." -ForegroundColor Cyan
+    Set-Location $Name
+
+    Write-Host "-> Running git init..." -ForegroundColor Cyan
+    git init
+
+    Write-Host "-> Copying template files..." -ForegroundColor Cyan
+    Get-ChildItem "$PSScriptRoot\templates\common\files" -Force | Copy-Item -Destination . -Recurse -Force
+    Get-ChildItem "$PSScriptRoot\templates\shell\files" -Force | Copy-Item -Destination . -Recurse -Force
 }
 
 

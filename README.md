@@ -35,7 +35,8 @@ Open a new terminal.
 |---|---|
 | `commit "message"` | `git pull`, `git add .`, `git commit`, `git push` |
 | `venv` | Creates `.venv`, upgrades pip, installs `requirements.txt` if there is one, activates it |
-| `new-python <name>` | `uv init <name>` (creates the folder and a git repo), moves into it, copies in `templates/python`, adds ruff, ty, pytest and pytest-mock as dev dependencies |
+| `new-python <name>` | `uv init <name>` (creates the folder and a git repo), moves into it, copies in `templates/common` and `templates/python`, adds ruff, ty, pytest and pytest-mock as dev dependencies |
+| `new-shell <name>` | Creates the folder, runs `git init`, moves into it and copies in `templates/common` and `templates/shell` |
 | `publish-repo [-public]` | Creates a GitHub repo named after the current folder (private unless `-public`), adds it as `origin` and pushes |
 | `python-check` | Runs pytest, ty and ruff in the current project |
 | `setup-computer` | Installs the dev apps and VS Code extensions listed in the function |

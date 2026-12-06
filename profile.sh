@@ -23,6 +23,7 @@ lsfunc() {
 commit "message"   Pull, stage all, commit and push
 venv               Create and activate .venv, install requirements.txt if present
 new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
+new-shell <name>   New shell project with git and the shell template
 publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
 python-check       Run pytest, ty and ruff in the current project
 setup-computer     Install dev apps and VS Code extensions
@@ -44,6 +45,7 @@ new-python() {
   cd "$1" || return 1
 
   echo "-> Copying template files..."
+  cp -R "$HOME/dotfiles/templates/common/files/." .
   cp -R "$template/files/." .
 
   echo "-> Adding tool config to pyproject.toml..."
@@ -51,6 +53,24 @@ new-python() {
 
   echo "-> Installing dev dependencies..."
   uv add --dev ruff ty pytest pytest-mock
+}
+
+
+new-shell() {
+  if [ -z "$1" ]; then echo "Usage: new-shell <name>"; return 1; fi
+
+  echo "-> Creating folder $1..."
+  mkdir "$1" || return 1
+
+  echo "-> Moving into $1..."
+  cd "$1" || return 1
+
+  echo "-> Running git init..."
+  git init
+
+  echo "-> Copying template files..."
+  cp -R "$HOME/dotfiles/templates/common/files/." .
+  cp -R "$HOME/dotfiles/templates/shell/files/." .
 }
 
 

@@ -9,5 +9,5 @@
 - Command names are short, lowercase and hyphenated (`new-python`, `upgrade-apps`) in both profiles, not PowerShell's Verb-Noun style.
 - PSScriptAnalyzer warnings to ignore, because they conflict with these rules: `Write-Host` for progress messages, non Verb-Noun command names, and the official `irm ... | iex` installer one-liners.
 - `profile.sh` assumes the repo is cloned to `~/dotfiles`.
-- Python project template: everything in `templates/python/files/` is copied verbatim into new projects; `templates/python/pyproject.append.toml` is appended to the project's `pyproject.toml`.
+- Project templates: `new-python` and `new-shell` copy `templates/common/files/` (files shared by every project type) and then `templates/<language>/files/` verbatim into the new project. `new-python` also appends `templates/python/pyproject.append.toml` to the project's `pyproject.toml`.
 - Test changes in a scratch folder: dot-source `profile.ps1` in `powershell -NoProfile`, and source `profile.sh` in bash (run `bash -n profile.sh` first). Never run `commit`, `publish-repo`, `setup-computer` or `upgrade-apps` for real to test them, because they push, install or upgrade; use stubs.
