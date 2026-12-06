@@ -31,7 +31,7 @@ new-python <name>  New uv project with the Python template, ruff, ty, pytest and
 new-shell <name>   New shell project with git and the shell template
 publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
 python-check       Run pytest, ty and ruff in the current project
-setup-computer     Install dev apps and VS Code extensions
+setup-computer     Install dev apps, VS Code extensions and VS Code settings
 upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
 view-dotfiles      Open this dotfiles repo in VS Code
 lsfunc             Show this list
@@ -148,6 +148,9 @@ function setup-computer {
         'ms-azuretools.vscode-containers'
         'github.vscode-pull-request-github'
         'pustelto.bracketeer'
+        'ms-vscode.powershell'
+        'mads-hartmann.bash-ide-vscode'
+        'mechatroner.rainbow-csv'
     )
 
     foreach ($app in $apps) {
@@ -184,6 +187,9 @@ function setup-computer {
     Write-Host "-> Installing bats (bash test runner)..." -ForegroundColor Cyan
     npm install -g bats
 
+    Write-Host "-> Installing the NuGet package provider for PowerShell 5.1 (needed by Install-Module)..." -ForegroundColor Cyan
+    powershell -NoProfile -Command "Install-PackageProvider -Name NuGet -Scope CurrentUser -Force"
+
     foreach ($module in 'Pester', 'PSScriptAnalyzer') {
         Write-Host "-> Installing PowerShell module $module for PowerShell 5.1 and 7..." -ForegroundColor Cyan
         powershell -NoProfile -Command "Install-Module $module -Scope CurrentUser -Force -SkipPublisherCheck"
@@ -211,6 +217,10 @@ function setup-computer {
         Write-Host "-> Installing VS Code extension $extension..." -ForegroundColor Cyan
         code --install-extension $extension
     }
+
+    Write-Host "-> Copying VS Code settings..." -ForegroundColor Cyan
+    New-Item -ItemType Directory -Force "$env:APPDATA\Code\User" | Out-Null
+    Copy-Item "$PSScriptRoot\vscode\settings.json" "$env:APPDATA\Code\User\settings.json" -Force
 }
 
 

@@ -26,7 +26,7 @@ new-python <name>  New uv project with the Python template, ruff, ty, pytest and
 new-shell <name>   New shell project with git and the shell template
 publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
 python-check       Run pytest, ty and ruff in the current project
-setup-computer     Install dev apps and VS Code extensions
+setup-computer     Install dev apps, VS Code extensions and VS Code settings
 upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
 view-dotfiles      Open this dotfiles repo in VS Code
 lsfunc             Show this list
@@ -112,7 +112,7 @@ setup-computer() {
     anthropic.claude-code coderabbit.coderabbit-vscode fastapilabs.fastapi-vscode
     hediet.vscode-drawio ms-python.python ms-toolsai.jupyter charliermarsh.ruff astral-sh.ty
     rust-lang.rust-analyzer golang.go ms-azuretools.vscode-containers github.vscode-pull-request-github
-    pustelto.bracketeer
+    pustelto.bracketeer ms-vscode.powershell mads-hartmann.bash-ide-vscode mechatroner.rainbow-csv
   )
 
   if [ "$(uname -s)" = "Darwin" ]; then
@@ -165,6 +165,14 @@ setup-computer() {
     echo "-> Installing VS Code extension $extension..."
     code --install-extension "$extension"
   done
+
+  echo "-> Copying VS Code settings..."
+  local vscode_user="$HOME/.config/Code/User"
+  if [ "$(uname -s)" = "Darwin" ]; then
+    vscode_user="$HOME/Library/Application Support/Code/User"
+  fi
+  mkdir -p "$vscode_user"
+  cp "$HOME/dotfiles/vscode/settings.json" "$vscode_user/settings.json"
 }
 
 

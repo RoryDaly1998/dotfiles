@@ -1,0 +1,25 @@
+{
+    "workbench.colorTheme": "Dark Modern",
+    "files.autoSave": "onFocusChange",
+    "diffEditor.codeLens": true,
+    "github.copilot.nextEditSuggestions.eagerness": "medium",
+    "claudeCode.preferredLocation": "sidebar",
+    "editor.semanticTokenColorCustomizations": {
+        "rules": {
+            "*.mutable": {
+                "underline": false
+            }
+        }
+    },
+    "claudeCode.archiveInactiveSessions": 0,
+    "claudeCode.contextUsageThreshold": 0,
+    "claudeCode.promptSuggestions": false,
+    "claudeCode.useCtrlEnterToSend": true,
+    "workbench.editorAssociations": {
+        "*.copilotmd": "vscode.markdown.preview.editor",
+        "*.md": "vscode.markdown.preview.editor"
+    },
+    "explorer.sortOrder": "type",
+    "diffEditor.hideUnchangedRegions.enabled": true,
+    "terminal.integrated.defaultProfile.windows": "PowerShell"
+}
