@@ -109,6 +109,7 @@ function setup-computer {
         'Hashicorp.Terraform'
         'Microsoft.PowerShell'
         'Google.Chrome'
+        'koalaman.shellcheck'
     )
     $extensions = @(
         'anthropic.claude-code'
@@ -157,6 +158,15 @@ function setup-computer {
     Write-Host "-> Installing Python with uv..." -ForegroundColor Cyan
     uv python install --default
 
+    Write-Host "-> Installing bats (bash test runner)..." -ForegroundColor Cyan
+    npm install -g bats
+
+    foreach ($module in 'Pester', 'PSScriptAnalyzer') {
+        Write-Host "-> Installing PowerShell module $module for PowerShell 5.1 and 7..." -ForegroundColor Cyan
+        powershell -NoProfile -Command "Install-Module $module -Scope CurrentUser -Force -SkipPublisherCheck"
+        pwsh -NoProfile -Command "Install-Module $module -Scope CurrentUser -Force -SkipPublisherCheck"
+    }
+
     Write-Host "-> Loading this profile in PowerShell 7..." -ForegroundColor Cyan
     $pwshProfile = [Environment]::GetFolderPath('MyDocuments') + '\PowerShell\Microsoft.PowerShell_profile.ps1'
     $hook = '. "$HOME\dotfiles\profile.ps1"'
@@ -184,6 +194,13 @@ function setup-computer {
 function upgrade-apps {
     Write-Host "-> Upgrading all winget apps..." -ForegroundColor Cyan
     winget upgrade --all --accept-package-agreements --accept-source-agreements
+
+    Write-Host "-> Upgrading global npm packages..." -ForegroundColor Cyan
+    npm update -g
+
+    Write-Host "-> Upgrading PowerShell modules for PowerShell 5.1 and 7..." -ForegroundColor Cyan
+    powershell -NoProfile -Command "Update-Module Pester, PSScriptAnalyzer"
+    pwsh -NoProfile -Command "Update-Module Pester, PSScriptAnalyzer"
 
     Write-Host "-> Upgrading Claude Code..." -ForegroundColor Cyan
     claude update
