@@ -7,7 +7,7 @@ Clone this repo to `~/dotfiles`, then load the profile from your shell.
 **Windows (PowerShell):**
 ```powershell
 winget install --id Git.Git --exact   # then open a new terminal
-git clone <repo-url> $HOME\dotfiles
+git clone https://github.com/RoryDaly1998/dotfiles.git $HOME\dotfiles
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 Add-Content $PROFILE '. "$HOME\dotfiles\profile.ps1"'
 ```
@@ -17,13 +17,13 @@ Add-Content $PROFILE '. "$HOME\dotfiles\profile.ps1"'
 **macOS:**
 ```bash
 xcode-select --install   # installs git; wait for it to finish
-git clone <repo-url> ~/dotfiles
+git clone https://github.com/RoryDaly1998/dotfiles.git ~/dotfiles
 echo 'source ~/dotfiles/profile.sh' >> ~/.zshrc
 ```
 
 **Linux (Arch / Omarchy, git is already installed):**
 ```bash
-git clone <repo-url> ~/dotfiles
+git clone https://github.com/RoryDaly1998/dotfiles.git ~/dotfiles
 echo 'source ~/dotfiles/profile.sh' >> ~/.bashrc
 ```
 
