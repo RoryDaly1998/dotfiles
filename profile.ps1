@@ -107,6 +107,9 @@ function python-check {
 
     Write-Host "-> Running ruff check..." -ForegroundColor Cyan
     uv run ruff check
+
+    Write-Host "-> Running ruff format check..." -ForegroundColor Cyan
+    uv run ruff format --check
 }
 
 

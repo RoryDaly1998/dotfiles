@@ -93,6 +93,9 @@ python-check() {
 
   echo "-> Running ruff check..."
   uv run ruff check
+
+  echo "-> Running ruff format check..."
+  uv run ruff format --check
 }
 
 
@@ -119,6 +122,7 @@ setup-computer() {
     if ! command -v brew >/dev/null; then
       echo "-> Installing Homebrew..."
       /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+      # shellcheck disable=SC2016
       echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zprofile
       eval "$(/opt/homebrew/bin/brew shellenv)"
     fi
@@ -218,5 +222,6 @@ venv() {
   fi
 
   echo "-> Activating virtual environment..."
+  # shellcheck disable=SC1091
   . .venv/bin/activate
 }

@@ -1,0 +1,311 @@
+# Test cases
+
+Every test case to write for the functions in `profile.ps1` and `profile.sh`, following the shell test-writing skill.
+
+- `profile.ps1` is tested in `tests/profile.Tests.ps1` (Pester 5) against Windows.
+- `profile.sh` is tested in `tests/profile.bats` (bats-core) against macOS and Linux (Arch), with the OS faked through `uname`, whatever machine the tests run on.
+- Cases outside an `if` block apply to both profiles. Cases inside `if (...) { }` apply only to that operating system.
+- Every external command is stubbed. Nothing installs, upgrades, pushes or changes system settings for real.
+- Cases ending "in zsh" go in `tests/profile.bats` too: they start a real zsh with `run zsh -c 'source "$1"; <stubs>; <command>' _ "$profile"` and skip with a message when zsh isn't installed.
+
+## Loading the profile
+
+if (macOS, Linux) {
+
+- `profile.sh` loads in zsh without errors
+
+}
+
+## view-dotfiles
+
+- opens the dotfiles repo in VS Code
+
+if (Windows) {
+
+- runs `code` with `$HOME\dotfiles`
+
+}
+
+if (macOS, Linux) {
+
+- is an alias for `code ~/dotfiles`
+- is an alias for `code ~/dotfiles` in zsh
+
+}
+
+## commit
+
+- runs `git pull` first
+- runs `git add .` after the pull
+- runs `git commit -m "<message>"` after staging
+- runs `git push` after the commit
+- passes a message containing spaces and quotes to `git commit` unchanged
+- prints the four `->` step messages in order, with the message in the commit step
+- prints `Git pull failed. Aborting.` when `git pull` fails
+- does not stage, commit or push when `git pull` fails
+- prints `Git commit failed or nothing to commit. Aborting.` when `git commit` fails
+- does not push when `git commit` fails
+
+if (Windows) {
+
+- refuses to run without a message and runs no git command
+- refuses to run with an empty message and runs no git command
+
+}
+
+if (macOS, Linux) {
+
+- prints `Usage: commit "message"` when no message is given
+- returns 1 when no message is given
+- runs no git command when no message is given
+- treats an empty message like a missing one
+- returns 1 when `git pull` fails
+- returns 1 when `git commit` fails
+- runs `git pull`, `git add .`, `git commit` and `git push` in order in zsh
+
+}
+
+## lsfunc
+
+- prints the expected list, the same text in both profiles
+- lists every command defined in the profile
+- lists only commands that are defined in the profile
+
+if (macOS, Linux) {
+
+- prints the expected list in zsh
+
+}
+
+## new-python
+
+- runs `uv init <name>`
+- does not move, copy or install anything when `uv init` fails
+- moves into the new `<name>` folder
+- copies every file in `templates/common/files`, including hidden files such as `.gitignore` and `.gitattributes`
+- copies every file in `templates/python/files`, including hidden files and nested folders such as `.vscode/settings.json`, `.claude/` and `tests/test_main.py`
+- lets a python template file replace a common template file with the same name
+- appends `templates/python/pyproject.append.toml` to the end of `pyproject.toml`
+- keeps the existing content of `pyproject.toml` when appending
+- runs `uv add --dev ruff ty pytest pytest-mock` inside the new folder
+- finds the templates when run from any folder
+- handles a name containing spaces
+- prints the `->` step messages in order
+- leaves you inside the new project folder
+
+if (Windows) {
+
+- refuses to run without a name and runs no command
+- reads the templates from the folder `profile.ps1` was loaded from
+
+}
+
+if (macOS, Linux) {
+
+- prints `Usage: new-python <name>` when no name is given
+- returns 1 when no name is given
+- runs no command when no name is given
+- returns 1 when `uv init` fails
+- reads the templates from `~/dotfiles`
+- creates the project in zsh: runs `uv init`, copies both templates and runs `uv add`
+
+}
+
+## new-shell
+
+- creates the `<name>` folder
+- does not run `git init` or copy anything when the folder already exists
+- moves into the new folder
+- runs `git init` inside the new folder
+- copies every file in `templates/common/files`, including hidden files
+- copies every file in `templates/shell/files`, including `.claude/` and its nested skills
+- finds the templates when run from any folder
+- handles a name containing spaces
+- prints the `->` step messages in order
+- leaves you inside the new project folder
+
+if (Windows) {
+
+- refuses to run without a name and creates nothing
+- stops with an error when the folder already exists
+- reads the templates from the folder `profile.ps1` was loaded from
+
+}
+
+if (macOS, Linux) {
+
+- prints `Usage: new-shell <name>` when no name is given
+- returns 1 when no name is given
+- creates nothing when no name is given
+- returns 1 when the folder already exists
+- reads the templates from `~/dotfiles`
+- creates the project in zsh: creates the folder, runs `git init` and copies both templates
+
+}
+
+## publish-repo
+
+- names the repo after the current folder
+- passes a folder name containing spaces as one argument
+- creates a private repo by default: `gh repo create <name> --source=. --private --push`
+- prints `-> Creating private GitHub repo '<name>' and pushing to it...` by default
+- prints `-> Creating public GitHub repo '<name>' and pushing to it...` when public
+- creates a public repo with `-public`
+- creates a private repo when given any other argument
+
+if (Windows) {
+
+- creates a public repo with `-public` in any letter case, such as `-Public`
+
+}
+
+if (macOS, Linux) {
+
+- creates a private repo by default in zsh
+- creates a public repo with `-public` in zsh
+
+}
+
+## python-check
+
+- runs `uv run pytest` first
+- runs `uv run ty check` second
+- runs `uv run ruff check` third
+- runs `uv run ruff format --check` fourth
+- still runs ty, ruff check and ruff format check when pytest fails
+- still runs ruff check and ruff format check when ty fails
+- still runs ruff format check when ruff check fails
+- prints the four `->` step messages in order
+
+if (macOS, Linux) {
+
+- runs the four checks in order in zsh
+
+}
+
+## setup-computer
+
+Windows is not tested. `setup-computer` adds folders to the real user PATH with `[Environment]::SetEnvironmentVariable`, which Pester can't replace, so no test can run it safely.
+
+if (macOS) {
+
+The Homebrew installer runs through `/bin/bash -c` and `/opt/homebrew/bin/brew`, which no stub can replace. Check the Homebrew cases through the `curl` stub instead: with `curl` stubbed, `/bin/bash -c` gets an empty script and does nothing. Set `HOME` to the test folder so `~/.zprofile` is a test file, and set `PATH` to a folder without `brew` for the "isn't found" cases.
+
+- installs Homebrew when `brew` isn't found: `curl` is asked for the Homebrew install script
+- adds the Homebrew `shellenv` line to `~/.zprofile` when installing Homebrew
+- does not install Homebrew when `brew` is found
+- does not change `~/.zprofile` when `brew` is found
+- installs every app in the macOS list with `brew install <app>`, in order
+- keeps installing the remaining apps when one fails
+- runs `brew link --force postgresql@18`
+- runs `brew services start postgresql@18`
+- installs Rust with the rustup installer and `-y`
+- does not run `yay`, `sudo` or `systemctl`
+- copies the VS Code settings to `~/Library/Application Support/Code/User/settings.json`
+- installs every app in the macOS list in zsh
+
+}
+
+if (Linux) {
+
+- installs every package in the Arch list with `yay -S --needed --noconfirm <package>`, in order
+- keeps installing the remaining packages when one fails
+- enables and starts Docker with `systemctl enable --now docker`
+- adds the current user to the `docker` group
+- initialises the Postgres data folder when `/var/lib/postgres/data/base` doesn't exist
+- does not initialise the Postgres data folder when it already exists
+- enables and starts Postgres with `systemctl enable --now postgresql`
+- runs `rustup default stable`
+- does not run `brew`
+- copies the VS Code settings to `~/.config/Code/User/settings.json`
+- installs every package in the Arch list in zsh
+
+}
+
+if (macOS, Linux) {
+
+- installs every VS Code extension in the list with `code --install-extension <id>`, in order
+- has the same extension list in both profiles
+- keeps installing the remaining extensions when one fails
+- copies `vscode/settings.json` into the VS Code user settings folder
+- creates the VS Code user settings folder when it doesn't exist
+- replaces an existing VS Code `settings.json`
+- prints the `->` step messages in order
+- runs the Claude Code installer from `https://claude.ai/install.sh`
+- runs the uv installer from `https://astral.sh/uv/install.sh`
+- runs `uv python install --default` with `~/.local/bin/uv`, so it works before uv is on PATH
+- installs every VS Code extension in the list in zsh
+
+}
+
+## upgrade-apps
+
+- runs `claude update`
+- runs `uv self update`
+- runs `rustup update`
+- runs `uv python upgrade`
+- runs `code --update-extensions`
+- runs the steps in the order above, after the package manager upgrade
+- keeps going when a step fails
+- prints the `->` step messages in order
+
+if (Windows) {
+
+- runs `winget upgrade --all --accept-package-agreements --accept-source-agreements` first
+- runs `npm update -g`
+- updates Pester and PSScriptAnalyzer in PowerShell 5.1
+- updates Pester and PSScriptAnalyzer in PowerShell 7
+
+}
+
+if (macOS) {
+
+- runs `brew update` first
+- runs `brew upgrade` after `brew update`
+- does not run `yay`
+
+}
+
+if (Linux) {
+
+- runs `yay -Syu` first
+- does not run `brew`
+
+}
+
+if (macOS, Linux) {
+
+- runs every upgrade step in order in zsh
+
+}
+
+## venv
+
+- creates `.venv` in the current folder
+- prints `Failed to create virtual environment.` when creating it fails
+- does not upgrade pip, install packages or activate when creating it fails
+- upgrades pip quietly with the `.venv` Python
+- installs `requirements.txt` with the `.venv` Python when it exists
+- prints `No requirements.txt found. Skipping package installation.` when it doesn't exist
+- does not install packages when `requirements.txt` doesn't exist
+- activates `.venv` in the calling shell, so it stays active after the function returns
+- prints the `->` step messages in order
+
+if (Windows) {
+
+- creates `.venv` with `python -m venv .venv`
+- uses `.venv\Scripts\python.exe`
+- activates with `.venv\Scripts\Activate.ps1`
+
+}
+
+if (macOS, Linux) {
+
+- creates `.venv` with `python3 -m venv .venv`
+- uses `.venv/bin/python`
+- activates with `.venv/bin/activate`
+- returns 1 when creating `.venv` fails
+- creates, sets up and activates `.venv` in zsh
+
+}
+
