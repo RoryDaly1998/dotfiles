@@ -1,0 +1,674 @@
+BeforeAll {
+    function code { }
+    function gh { }
+    function git { }
+    function uv { }
+    function winget { }
+    function npm { }
+    function powershell { }
+    function pwsh { }
+    function claude { }
+    function rustup { }
+    function python { }
+    function .venv\Scripts\python.exe { }
+
+    $repo = (Resolve-Path "$PSScriptRoot/..").Path
+    $profilePath = "$repo\profile.ps1"
+    . $profilePath
+
+    function Get-UncopiedFile {
+        param($Template, $Destination)
+        Get-ChildItem $Template -Recurse -File -Force | Where-Object {
+            $copy = Join-Path $Destination $_.FullName.Substring($Template.Length)
+            -not (Test-Path -LiteralPath $copy) -or (Get-FileHash -LiteralPath $copy).Hash -ne (Get-FileHash -LiteralPath $_.FullName).Hash
+        }
+    }
+
+    function Copy-Profile {
+        $copy = (New-Item -ItemType Directory (Join-Path $TestDrive ([guid]::NewGuid()))).FullName
+        Copy-Item $profilePath, "$repo\templates" $copy -Recurse
+        $copy
+    }
+}
+
+Describe 'view-dotfiles' {
+    BeforeEach {
+        Mock code { }
+    }
+
+    It 'opens the dotfiles repo in VS Code' {
+        view-dotfiles
+        Should -Invoke code -Times 1 -Exactly -ParameterFilter { "$args" -eq "$HOME\dotfiles" }
+    }
+}
+
+Describe 'commit' {
+    BeforeEach {
+        $log = [System.Collections.Generic.List[string]]::new()
+        Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 0 }
+    }
+
+    It 'refuses to run without a message' {
+        $shell = [powershell]::Create().AddScript('param($path) . $path; function git { }; commit').AddArgument($profilePath)
+        $shell.Invoke() | Out-Null
+        $shell.Streams.Error[0].FullyQualifiedErrorId | Should -Be 'MissingMandatoryParameter,commit'
+    }
+
+    It 'runs no git command without a message' {
+        $shell = [powershell]::Create().AddScript('param($path, $log) . $path; function git { $log.Add("git $args") }; commit').AddArgument($profilePath).AddArgument($log)
+        $shell.Invoke() | Out-Null
+        $log.Count | Should -Be 0
+    }
+
+    It 'refuses to run with an empty message' {
+        { commit '' } | Should -Throw -ErrorId 'ParameterArgumentValidationErrorEmptyStringNotAllowed,commit'
+    }
+
+    It 'runs no git command with an empty message' {
+        try { commit '' } catch { Write-Verbose "commit refused the empty message: $_" }
+        Should -Invoke git -Times 0 -Exactly
+    }
+
+    It 'runs git pull first' {
+        commit 'message' 6>$null
+        $log[0] | Should -Be 'git pull'
+    }
+
+    It 'prints Git pull failed. Aborting. when git pull fails' {
+        Mock git { $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'pull' }
+        $output = commit 'message' 6>&1 | ForEach-Object { "$_" }
+        $output[1] | Should -BeExactly 'Git pull failed. Aborting.'
+    }
+
+    It 'does not run git <Step> when git pull fails' -ForEach @(
+        @{ Step = 'add' }
+        @{ Step = 'commit' }
+        @{ Step = 'push' }
+    ) {
+        Mock git { $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'pull' }
+        commit 'message' 6>$null
+        Should -Invoke git -Times 0 -Exactly -ParameterFilter { $args[0] -eq $Step }
+    }
+
+    It 'runs git add . after the pull' {
+        commit 'message' 6>$null
+        ($log[0..1] -join '|') | Should -Be 'git pull|git add .'
+    }
+
+    It 'runs git commit -m with the message after staging' {
+        commit 'message' 6>$null
+        ($log[1..2] -join '|') | Should -Be 'git add .|git commit -m message'
+    }
+
+    It 'passes a message containing spaces and quotes to git commit unchanged' {
+        $message = "fix the `"quoted`"  bug's   spacing"
+        commit $message 6>$null
+        Should -Invoke git -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'commit' -and $args[1] -eq '-m' -and $args[2] -ceq $message }
+    }
+
+    It 'prints Git commit failed or nothing to commit. Aborting. when git commit fails' {
+        Mock git { $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'commit' }
+        $output = commit 'message' 6>&1 | ForEach-Object { "$_" }
+        $output[3] | Should -BeExactly 'Git commit failed or nothing to commit. Aborting.'
+    }
+
+    It 'does not push when git commit fails' {
+        Mock git { $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'commit' }
+        commit 'message' 6>$null
+        Should -Invoke git -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'push' }
+    }
+
+    It 'runs git push after the commit' {
+        commit 'message' 6>$null
+        ($log[2..3] -join '|') | Should -Be 'git commit -m message|git push'
+    }
+
+    It 'prints the four step messages in order, with the message in the commit step' {
+        $output = commit 'my change' 6>&1 | ForEach-Object { "$_" }
+        ($output -join "`n") | Should -BeExactly ("-> Pulling latest changes...", "-> Staging all changes...", "-> Committing with message: 'my change'...", "-> Pushing to remote..." -join "`n")
+    }
+}
+
+Describe 'lsfunc' {
+    BeforeAll {
+        function Get-ProfileCommand {
+            [System.Management.Automation.Language.Parser]::ParseFile($profilePath, [ref]$null, [ref]$null).FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false).Name
+        }
+
+        function Get-LsfuncText {
+            (lsfunc 6>&1 | ForEach-Object { "$_" }) -join "`n"
+        }
+
+        function Get-ListedCommand {
+            (Get-LsfuncText) -split "`n" | ForEach-Object { ($_ -split ' ')[0] }
+        }
+    }
+
+    It 'prints the expected list' {
+        Get-LsfuncText | Should -BeExactly @'
+commit "message"   Pull, stage all, commit and push
+venv               Create and activate .venv, install requirements.txt if present
+new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
+new-shell <name>   New shell project with git and the shell template
+publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
+python-check       Run pytest, ty and ruff in the current project
+setup-computer     Install dev apps, VS Code extensions and VS Code settings
+upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
+view-dotfiles      Open this dotfiles repo in VS Code
+lsfunc             Show this list
+'@
+    }
+
+    It 'prints the same text as profile.sh' {
+        Get-LsfuncText | Should -BeExactly ([regex]::Match((Get-Content "$repo\profile.sh" -Raw), '(?s)<<''LIST''\n(.*?)\nLIST\n').Groups[1].Value)
+    }
+
+    It 'lists every command defined in the profile' {
+        $listed = Get-ListedCommand
+        Get-ProfileCommand | Where-Object { $_ -notin $listed } | Should -BeNullOrEmpty
+    }
+
+    It 'lists only commands that are defined in the profile' {
+        $defined = Get-ProfileCommand
+        Get-ListedCommand | Where-Object { $_ -notin $defined } | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'new-python' {
+    BeforeEach {
+        $log = [System.Collections.Generic.List[string]]::new()
+        $work = (New-Item -ItemType Directory -Force (Join-Path (Join-Path $TestDrive ([guid]::NewGuid())) 'work')).FullName
+        Push-Location $work
+        Mock uv {
+            $log.Add("uv $args")
+            if ($args[0] -eq 'init') {
+                New-Item -ItemType Directory $args[1] | Out-Null
+                Set-Content (Join-Path $args[1] 'pyproject.toml') "[project]`nname = `"demo`""
+            }
+            $global:LASTEXITCODE = 0
+        }
+    }
+
+    AfterEach {
+        Pop-Location
+    }
+
+    It 'refuses to run without a name' {
+        $shell = [powershell]::Create().AddScript('param($path) . $path; function uv { }; new-python').AddArgument($profilePath)
+        $shell.Invoke() | Out-Null
+        $shell.Streams.Error[0].FullyQualifiedErrorId | Should -Be 'MissingMandatoryParameter,new-python'
+    }
+
+    It 'runs no command without a name' {
+        $shell = [powershell]::Create().AddScript('param($path, $log) . $path; function uv { $log.Add("uv $args") }; new-python').AddArgument($profilePath).AddArgument($log)
+        $shell.Invoke() | Out-Null
+        $log.Count | Should -Be 0
+    }
+
+    It 'runs uv init with the name' {
+        new-python demo 6>$null
+        $log[0] | Should -Be 'uv init demo'
+    }
+
+    It 'does not move into the folder when uv init fails' {
+        Mock uv { New-Item -ItemType Directory $args[1] | Out-Null; $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'init' }
+        new-python demo 6>$null
+        (Get-Location).Path | Should -Be $work
+    }
+
+    It 'does not copy anything when uv init fails' {
+        Mock uv { New-Item -ItemType Directory $args[1] | Out-Null; $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'init' }
+        new-python demo 6>$null
+        Get-ChildItem $work -Recurse -File -Force | Should -BeNullOrEmpty
+    }
+
+    It 'does not install anything when uv init fails' {
+        Mock uv { New-Item -ItemType Directory $args[1] | Out-Null; $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'init' }
+        new-python demo 6>$null
+        Should -Invoke uv -Times 0 -Exactly -ParameterFilter { $args[0] -eq 'add' }
+    }
+
+    It 'moves into the new folder' {
+        new-python demo 6>$null
+        (Get-Location).Path | Should -Be "$work\demo"
+    }
+
+    It 'copies every file in templates\common\files, including hidden files' {
+        new-python demo 6>$null
+        Get-UncopiedFile "$repo\templates\common\files" "$work\demo" | Should -BeNullOrEmpty
+    }
+
+    It 'reads the templates from the folder profile.ps1 was loaded from' {
+        $copy = Copy-Profile
+        Set-Content "$copy\templates\common\files\marker.txt" 'marker'
+        . "$copy\profile.ps1"
+        new-python demo 6>$null
+        "$work\demo\marker.txt" | Should -Exist
+    }
+
+    It 'finds the templates when run from any folder' {
+        Set-Location (New-Item -ItemType Directory "$work\some\other\folder").FullName
+        new-python demo 6>$null
+        "$work\some\other\folder\demo\.gitignore" | Should -Exist
+    }
+
+    It 'copies every file in templates\python\files, including hidden files and nested folders' {
+        new-python demo 6>$null
+        Get-UncopiedFile "$repo\templates\python\files" "$work\demo" | Should -BeNullOrEmpty
+    }
+
+    It 'lets a python template file replace a common template file with the same name' {
+        $copy = Copy-Profile
+        Set-Content "$copy\templates\python\files\.gitignore" 'python version'
+        . "$copy\profile.ps1"
+        new-python demo 6>$null
+        (Get-Content "$work\demo\.gitignore" -Raw).Trim() | Should -BeExactly 'python version'
+    }
+
+    It 'appends templates\python\pyproject.append.toml to the end of pyproject.toml' {
+        new-python demo 6>$null
+        $append = Get-Content "$repo\templates\python\pyproject.append.toml" -Raw
+        (Get-Content "$work\demo\pyproject.toml" -Raw).TrimEnd().EndsWith($append.TrimEnd()) | Should -BeTrue
+    }
+
+    It 'keeps the existing content of pyproject.toml when appending' {
+        new-python demo 6>$null
+        (Get-Content "$work\demo\pyproject.toml" -Raw).StartsWith("[project]`nname = `"demo`"") | Should -BeTrue
+    }
+
+    It 'runs uv add --dev ruff ty pytest pytest-mock inside the new folder' {
+        Mock uv { $log.Add("$((Get-Location).Path): uv $args"); $global:LASTEXITCODE = 0 } -ParameterFilter { $args[0] -eq 'add' }
+        new-python demo 6>$null
+        $log[-1] | Should -Be "$work\demo: uv add --dev ruff ty pytest pytest-mock"
+    }
+
+    It 'handles a name containing spaces' {
+        new-python 'my project' 6>$null
+        "$work\my project\.gitignore" | Should -Exist
+    }
+
+    It 'prints the step messages in order' {
+        $output = new-python demo 6>&1 | ForEach-Object { "$_" }
+        ($output -join "`n") | Should -BeExactly ('-> Running uv init demo (creates the folder and a git repo)...', '-> Moving into demo...', '-> Copying template files...', '-> Adding tool config to pyproject.toml...', '-> Installing dev dependencies...' -join "`n")
+    }
+}
+
+Describe 'new-shell' {
+    BeforeEach {
+        $log = [System.Collections.Generic.List[string]]::new()
+        $work = (New-Item -ItemType Directory -Force (Join-Path (Join-Path $TestDrive ([guid]::NewGuid())) 'work')).FullName
+        Push-Location $work
+        Mock git { $log.Add("$((Get-Location).Path): git $args"); $global:LASTEXITCODE = 0 }
+    }
+
+    AfterEach {
+        Pop-Location
+    }
+
+    It 'refuses to run without a name' {
+        $shell = [powershell]::Create().AddScript('param($path) . $path; function git { }; new-shell').AddArgument($profilePath)
+        $shell.Invoke() | Out-Null
+        $shell.Streams.Error[0].FullyQualifiedErrorId | Should -Be 'MissingMandatoryParameter,new-shell'
+    }
+
+    It 'creates nothing without a name' {
+        $shell = [powershell]::Create().AddScript('param($path, $folder) Set-Location $folder; . $path; function git { }; new-shell').AddArgument($profilePath).AddArgument($work)
+        $shell.Invoke() | Out-Null
+        Get-ChildItem $work -Force | Should -BeNullOrEmpty
+    }
+
+    It 'creates the folder' {
+        new-shell demo 6>$null
+        "$work\demo" | Should -Exist
+    }
+
+    It 'stops with an error when the folder already exists' {
+        New-Item -ItemType Directory demo | Out-Null
+        { new-shell demo 6>$null } | Should -Throw -ErrorId 'DirectoryExist,Microsoft.PowerShell.Commands.NewItemCommand'
+    }
+
+    It 'does not run git init when the folder already exists' {
+        New-Item -ItemType Directory demo | Out-Null
+        try { new-shell demo 6>$null } catch { Write-Verbose "new-shell stopped: $_" }
+        Should -Invoke git -Times 0 -Exactly
+    }
+
+    It 'does not copy anything when the folder already exists' {
+        New-Item -ItemType Directory demo | Out-Null
+        try { new-shell demo 6>$null } catch { Write-Verbose "new-shell stopped: $_" }
+        Get-ChildItem $work -Recurse -File -Force | Should -BeNullOrEmpty
+    }
+
+    It 'moves into the new folder' {
+        new-shell demo 6>$null
+        (Get-Location).Path | Should -Be "$work\demo"
+    }
+
+    It 'runs git init inside the new folder' {
+        new-shell demo 6>$null
+        $log[0] | Should -Be "$work\demo: git init"
+    }
+
+    It 'copies every file in templates\common\files, including hidden files' {
+        new-shell demo 6>$null
+        Get-UncopiedFile "$repo\templates\common\files" "$work\demo" | Should -BeNullOrEmpty
+    }
+
+    It 'reads the templates from the folder profile.ps1 was loaded from' {
+        $copy = Copy-Profile
+        Set-Content "$copy\templates\common\files\marker.txt" 'marker'
+        . "$copy\profile.ps1"
+        new-shell demo 6>$null
+        "$work\demo\marker.txt" | Should -Exist
+    }
+
+    It 'finds the templates when run from any folder' {
+        Set-Location (New-Item -ItemType Directory "$work\some\other\folder").FullName
+        new-shell demo 6>$null
+        "$work\some\other\folder\demo\.gitignore" | Should -Exist
+    }
+
+    It 'copies every file in templates\shell\files, including .claude and its nested skills' {
+        new-shell demo 6>$null
+        Get-UncopiedFile "$repo\templates\shell\files" "$work\demo" | Should -BeNullOrEmpty
+    }
+
+    It 'handles a name containing spaces' {
+        new-shell 'my project' 6>$null
+        "$work\my project\.gitignore" | Should -Exist
+    }
+
+    It 'prints the step messages in order' {
+        $output = new-shell demo 6>&1 | ForEach-Object { "$_" }
+        ($output -join "`n") | Should -BeExactly ('-> Creating folder demo...', '-> Moving into demo...', '-> Running git init...', '-> Copying template files...' -join "`n")
+    }
+}
+
+Describe 'publish-repo' {
+    BeforeEach {
+        $work = (New-Item -ItemType Directory -Force (Join-Path (Join-Path $TestDrive ([guid]::NewGuid())) 'work')).FullName
+        Push-Location $work
+        Mock gh { }
+    }
+
+    AfterEach {
+        Pop-Location
+    }
+
+    It 'names the repo after the current folder' {
+        publish-repo 6>$null
+        Should -Invoke gh -Times 1 -Exactly -ParameterFilter { $args[2] -ceq 'work' }
+    }
+
+    It 'passes a folder name containing spaces as one argument' {
+        Set-Location (New-Item -ItemType Directory 'my repo').FullName
+        publish-repo 6>$null
+        Should -Invoke gh -Times 1 -Exactly -ParameterFilter { $args[2] -ceq 'my repo' }
+    }
+
+    It 'creates a private repo by default' {
+        publish-repo 6>$null
+        Should -Invoke gh -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'repo create work --source=. --private --push' }
+    }
+
+    It 'creates a public repo with -public' {
+        publish-repo -public 6>$null
+        Should -Invoke gh -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'repo create work --source=. --public --push' }
+    }
+
+    It 'creates a public repo with -public in any letter case, such as -<Spelling>' -ForEach @(
+        @{ Spelling = 'Public' }
+        @{ Spelling = 'PUBLIC' }
+        @{ Spelling = 'pUbLiC' }
+    ) {
+        $switch = @{ $Spelling = $true }
+        publish-repo @switch 6>$null
+        Should -Invoke gh -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'repo create work --source=. --public --push' }
+    }
+
+    It 'creates a private repo when given <Argument>' -ForEach @(
+        @{ Argument = 'other' }
+        @{ Argument = '-private' }
+    ) {
+        $arguments = @($Argument)
+        publish-repo @arguments 6>$null
+        Should -Invoke gh -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'repo create work --source=. --private --push' }
+    }
+
+    It 'prints the private message by default' {
+        $output = publish-repo 6>&1 | ForEach-Object { "$_" }
+        $output | Should -BeExactly "-> Creating private GitHub repo 'work' and pushing to it..."
+    }
+
+    It 'prints the public message when public' {
+        $output = publish-repo -public 6>&1 | ForEach-Object { "$_" }
+        $output | Should -BeExactly "-> Creating public GitHub repo 'work' and pushing to it..."
+    }
+}
+
+Describe 'python-check' {
+    BeforeEach {
+        $log = [System.Collections.Generic.List[string]]::new()
+        Mock uv { $log.Add("uv $args"); $global:LASTEXITCODE = 0 }
+    }
+
+    It 'runs uv run pytest first' {
+        python-check 6>$null
+        $log[0] | Should -Be 'uv run pytest'
+    }
+
+    It 'runs uv run ty check second' {
+        python-check 6>$null
+        $log[1] | Should -Be 'uv run ty check'
+    }
+
+    It 'runs uv run ruff check third' {
+        python-check 6>$null
+        $log[2] | Should -Be 'uv run ruff check'
+    }
+
+    It 'runs uv run ruff format --check fourth' {
+        python-check 6>$null
+        $log[3] | Should -Be 'uv run ruff format --check'
+    }
+
+    It 'still runs the later checks when <Check> fails' -ForEach @(
+        @{ Check = 'pytest' }
+        @{ Check = 'ty check' }
+        @{ Check = 'ruff check' }
+    ) {
+        Mock uv { $log.Add("uv $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { "$args" -eq "run $Check" }
+        python-check 6>$null
+        ($log -join '|') | Should -Be 'uv run pytest|uv run ty check|uv run ruff check|uv run ruff format --check'
+    }
+
+    It 'prints the four step messages in order' {
+        $output = python-check 6>&1 | ForEach-Object { "$_" }
+        ($output -join "`n") | Should -BeExactly ('-> Running pytest...', '-> Running ty check...', '-> Running ruff check...', '-> Running ruff format check...' -join "`n")
+    }
+}
+
+Describe 'upgrade-apps' {
+    BeforeEach {
+        $log = [System.Collections.Generic.List[string]]::new()
+        Mock winget { $log.Add("winget $args"); $global:LASTEXITCODE = 0 }
+        Mock npm { $log.Add("npm $args"); $global:LASTEXITCODE = 0 }
+        Mock powershell { $log.Add("powershell $args"); $global:LASTEXITCODE = 0 }
+        Mock pwsh { $log.Add("pwsh $args"); $global:LASTEXITCODE = 0 }
+        Mock claude { $log.Add("claude $args"); $global:LASTEXITCODE = 0 }
+        Mock uv { $log.Add("uv $args"); $global:LASTEXITCODE = 0 }
+        Mock rustup { $log.Add("rustup $args"); $global:LASTEXITCODE = 0 }
+        Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 0 }
+    }
+
+    It 'runs winget upgrade --all --accept-package-agreements --accept-source-agreements first' {
+        upgrade-apps 6>$null
+        $log[0] | Should -Be 'winget upgrade --all --accept-package-agreements --accept-source-agreements'
+    }
+
+    It 'runs npm update -g' {
+        upgrade-apps 6>$null
+        Should -Invoke npm -Times 1 -Exactly -ParameterFilter { "$args" -eq 'update -g' }
+    }
+
+    It 'updates Pester and PSScriptAnalyzer in PowerShell 5.1' {
+        upgrade-apps 6>$null
+        Should -Invoke powershell -Times 1 -Exactly -ParameterFilter { "$args" -eq '-NoProfile -Command Update-Module Pester, PSScriptAnalyzer' }
+    }
+
+    It 'updates Pester and PSScriptAnalyzer in PowerShell 7' {
+        upgrade-apps 6>$null
+        Should -Invoke pwsh -Times 1 -Exactly -ParameterFilter { "$args" -eq '-NoProfile -Command Update-Module Pester, PSScriptAnalyzer' }
+    }
+
+    It 'runs claude update' {
+        upgrade-apps 6>$null
+        Should -Invoke claude -Times 1 -Exactly -ParameterFilter { "$args" -eq 'update' }
+    }
+
+    It 'runs uv self update' {
+        upgrade-apps 6>$null
+        Should -Invoke uv -Times 1 -Exactly -ParameterFilter { "$args" -eq 'self update' }
+    }
+
+    It 'runs rustup update' {
+        upgrade-apps 6>$null
+        Should -Invoke rustup -Times 1 -Exactly -ParameterFilter { "$args" -eq 'update' }
+    }
+
+    It 'runs uv python upgrade' {
+        upgrade-apps 6>$null
+        Should -Invoke uv -Times 1 -Exactly -ParameterFilter { "$args" -eq 'python upgrade' }
+    }
+
+    It 'runs code --update-extensions' {
+        upgrade-apps 6>$null
+        Should -Invoke code -Times 1 -Exactly -ParameterFilter { "$args" -eq '--update-extensions' }
+    }
+
+    It 'runs the steps in order, after the package manager upgrade' {
+        upgrade-apps 6>$null
+        ($log -notmatch '^(npm|powershell|pwsh) ' -join '|') | Should -Be 'winget upgrade --all --accept-package-agreements --accept-source-agreements|claude update|uv self update|rustup update|uv python upgrade|code --update-extensions'
+    }
+
+    It 'keeps going when a step fails' {
+        Mock winget { $log.Add("winget $args"); $global:LASTEXITCODE = 1 }
+        Mock npm { $log.Add("npm $args"); $global:LASTEXITCODE = 1 }
+        Mock powershell { $log.Add("powershell $args"); $global:LASTEXITCODE = 1 }
+        Mock pwsh { $log.Add("pwsh $args"); $global:LASTEXITCODE = 1 }
+        Mock claude { $log.Add("claude $args"); $global:LASTEXITCODE = 1 }
+        Mock uv { $log.Add("uv $args"); $global:LASTEXITCODE = 1 }
+        Mock rustup { $log.Add("rustup $args"); $global:LASTEXITCODE = 1 }
+        Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 1 }
+        upgrade-apps 6>$null
+        ($log -join '|') | Should -Be 'winget upgrade --all --accept-package-agreements --accept-source-agreements|npm update -g|powershell -NoProfile -Command Update-Module Pester, PSScriptAnalyzer|pwsh -NoProfile -Command Update-Module Pester, PSScriptAnalyzer|claude update|uv self update|rustup update|uv python upgrade|code --update-extensions'
+    }
+
+    It 'prints the step messages in order' {
+        $output = upgrade-apps 6>&1 | ForEach-Object { "$_" }
+        ($output -join "`n") | Should -BeExactly ('-> Upgrading all winget apps...', '-> Upgrading global npm packages...', '-> Upgrading PowerShell modules for PowerShell 5.1 and 7...', '-> Upgrading Claude Code...', '-> Upgrading uv...', '-> Upgrading Rust...', '-> Upgrading Python installed by uv...', '-> Upgrading VS Code extensions...' -join "`n")
+    }
+}
+
+Describe 'venv' {
+    BeforeAll {
+        function New-FakeVenv {
+            New-Item -ItemType Directory .venv\Scripts -Force | Out-Null
+            Set-Content .venv\Scripts\Activate.ps1 "`$log.Add('sourced .venv\Scripts\Activate.ps1'); `$env:VIRTUAL_ENV = '$((Get-Location).Path)\.venv'"
+        }
+    }
+
+    BeforeEach {
+        $log = [System.Collections.Generic.List[string]]::new()
+        $work = (New-Item -ItemType Directory -Force (Join-Path (Join-Path $TestDrive ([guid]::NewGuid())) 'work')).FullName
+        Push-Location $work
+        $script:savedVirtualEnv = $env:VIRTUAL_ENV
+        $env:VIRTUAL_ENV = $null
+        Mock python { $log.Add("python $args"); New-FakeVenv; $global:LASTEXITCODE = 0 }
+        Mock .venv\Scripts\python.exe { $log.Add(".venv\Scripts\python.exe $args"); $global:LASTEXITCODE = 0 }
+    }
+
+    AfterEach {
+        $env:VIRTUAL_ENV = $script:savedVirtualEnv
+        Pop-Location
+    }
+
+    It 'creates .venv in the current folder' {
+        Mock python { $log.Add("$((Get-Location).Path): python $args"); New-FakeVenv; $global:LASTEXITCODE = 0 }
+        venv 6>$null
+        $log[0] | Should -Be "$work`: python -m venv .venv"
+    }
+
+    It 'creates .venv with python -m venv .venv' {
+        venv 6>$null
+        Should -Invoke python -Times 1 -Exactly -ParameterFilter { "$args" -eq '-m venv .venv' }
+    }
+
+    It 'prints Failed to create virtual environment. when creating it fails' {
+        Mock python { New-FakeVenv; $global:LASTEXITCODE = 1 }
+        $output = venv 6>&1 | ForEach-Object { "$_" }
+        $output[1] | Should -BeExactly 'Failed to create virtual environment.'
+    }
+
+    It 'does not upgrade pip when creating it fails' {
+        Mock python { New-FakeVenv; $global:LASTEXITCODE = 1 }
+        venv 6>$null
+        Should -Invoke .venv\Scripts\python.exe -Times 0 -Exactly -ParameterFilter { "$args" -eq '-m pip install --upgrade pip --quiet' }
+    }
+
+    It 'does not install packages when creating it fails' {
+        Mock python { New-FakeVenv; $global:LASTEXITCODE = 1 }
+        Set-Content requirements.txt ''
+        venv 6>$null
+        Should -Invoke .venv\Scripts\python.exe -Times 0 -Exactly -ParameterFilter { "$args" -eq '-m pip install -r requirements.txt' }
+    }
+
+    It 'does not activate when creating it fails' {
+        Mock python { New-FakeVenv; $global:LASTEXITCODE = 1 }
+        venv 6>$null
+        $env:VIRTUAL_ENV | Should -BeNullOrEmpty
+    }
+
+    It 'uses .venv\Scripts\python.exe' {
+        Set-Content requirements.txt ''
+        venv 6>$null
+        Should -Invoke .venv\Scripts\python.exe -Times 2 -Exactly -ParameterFilter { $args[0] -eq '-m' -and $args[1] -eq 'pip' }
+    }
+
+    It 'upgrades pip quietly with the .venv Python' {
+        venv 6>$null
+        Should -Invoke .venv\Scripts\python.exe -Times 1 -Exactly -ParameterFilter { "$args" -eq '-m pip install --upgrade pip --quiet' }
+    }
+
+    It 'installs requirements.txt with the .venv Python when it exists' {
+        Set-Content requirements.txt ''
+        venv 6>$null
+        Should -Invoke .venv\Scripts\python.exe -Times 1 -Exactly -ParameterFilter { "$args" -eq '-m pip install -r requirements.txt' }
+    }
+
+    It "prints No requirements.txt found. Skipping package installation. when it doesn't exist" {
+        $output = venv 6>&1 | ForEach-Object { "$_" }
+        $output[2] | Should -BeExactly '-> No requirements.txt found. Skipping package installation.'
+    }
+
+    It "does not install packages when requirements.txt doesn't exist" {
+        venv 6>$null
+        Should -Invoke .venv\Scripts\python.exe -Times 0 -Exactly -ParameterFilter { "$args" -eq '-m pip install -r requirements.txt' }
+    }
+
+    It 'activates .venv in the calling shell, so it stays active after the function returns' {
+        venv 6>$null
+        $env:VIRTUAL_ENV | Should -Be "$work\.venv"
+    }
+
+    It 'activates with .venv\Scripts\Activate.ps1' {
+        venv 6>$null
+        $log[-1] | Should -Be 'sourced .venv\Scripts\Activate.ps1'
+    }
+
+    It 'prints the step messages in order' {
+        Set-Content requirements.txt ''
+        $output = venv 6>&1 | ForEach-Object { "$_" }
+        ($output -join "`n") | Should -BeExactly ('-> Creating virtual environment (.venv)...', '-> Upgrading pip...', '-> Installing dependencies from requirements.txt...', '-> Activating virtual environment...' -join "`n")
+    }
+}

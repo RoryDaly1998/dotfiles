@@ -20,12 +20,6 @@ if (macOS, Linux) {
 
 - opens the dotfiles repo in VS Code
 
-if (Windows) {
-
-- runs `code` with `$HOME\dotfiles`
-
-}
-
 if (macOS, Linux) {
 
 - is an alias for `code ~/dotfiles`
@@ -91,7 +85,6 @@ if (macOS, Linux) {
 - finds the templates when run from any folder
 - handles a name containing spaces
 - prints the `->` step messages in order
-- leaves you inside the new project folder
 
 if (Windows) {
 
@@ -122,7 +115,6 @@ if (macOS, Linux) {
 - finds the templates when run from any folder
 - handles a name containing spaces
 - prints the `->` step messages in order
-- leaves you inside the new project folder
 
 if (Windows) {
 
@@ -189,7 +181,7 @@ Windows is not tested. `setup-computer` adds folders to the real user PATH with 
 
 if (macOS) {
 
-The Homebrew installer runs through `/bin/bash -c` and `/opt/homebrew/bin/brew`, which no stub can replace. Check the Homebrew cases through the `curl` stub instead: with `curl` stubbed, `/bin/bash -c` gets an empty script and does nothing. Set `HOME` to the test folder so `~/.zprofile` is a test file, and set `PATH` to a folder without `brew` for the "isn't found" cases.
+The Homebrew installer runs through `/bin/bash -c` and `/opt/homebrew/bin/brew`, which no stub can replace. Check the Homebrew cases through the `curl` stub instead: with `curl` stubbed, `/bin/bash -c` gets an empty script and does nothing. Set `HOME` to the test folder so `~/.zprofile` is a test file. For the "isn't found" cases, keep the `brew` stub and make only `command -v brew` report it missing. Don't hide `brew` by changing `PATH`: on a Mac with Homebrew, `/opt/homebrew/bin/brew shellenv` puts the real `brew` back on `PATH`, and without the stub every `brew install` would run for real.
 
 - installs Homebrew when `brew` isn't found: `curl` is asked for the Homebrew install script
 - adds the Homebrew `shellenv` line to `~/.zprofile` when installing Homebrew
