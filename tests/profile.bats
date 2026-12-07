@@ -884,6 +884,18 @@ setup() {
   [ "$status" -eq 0 ]
 }
 
+@test "setup-computer: makes main the default branch name with git config --global init.defaultBranch main on macOS" {
+  uname() { echo Darwin; }
+  run setup-computer
+  grep -qx "git config --global init.defaultBranch main" "$calls"
+}
+
+@test "setup-computer: makes main the default branch name with git config --global init.defaultBranch main on Linux" {
+  uname() { echo Linux; }
+  run setup-computer
+  grep -qx "git config --global init.defaultBranch main" "$calls"
+}
+
 @test "setup-computer: prints the step messages in order on macOS" {
   uname() { echo Darwin; }
   run setup-computer
@@ -891,7 +903,7 @@ setup() {
     printf -- '-> Installing %s...\n' "${mac_apps[@]}"
     printf '%s\n' "-> Putting Postgres on PATH and starting it..." "-> Installing Rust..." "-> Installing Claude Code CLI..." "-> Installing uv..." "-> Installing Python with uv..."
     printf -- '-> Installing VS Code extension %s...\n' "${extensions[@]}"
-    printf '%s\n' "-> Copying VS Code settings..."
+    printf '%s\n' "-> Copying VS Code settings..." "-> Making main the default branch name for new git repos..."
   )" ]
 }
 
@@ -902,34 +914,34 @@ setup() {
     printf -- '-> Installing %s...\n' "${arch_apps[@]}"
     printf '%s\n' "-> Starting Docker and letting you use it without sudo..." "-> Setting up and starting Postgres..." "-> Installing the stable Rust toolchain..." "-> Installing Claude Code CLI..." "-> Installing uv..." "-> Installing Python with uv..."
     printf -- '-> Installing VS Code extension %s...\n' "${extensions[@]}"
-    printf '%s\n' "-> Copying VS Code settings..."
+    printf '%s\n' "-> Copying VS Code settings..." "-> Making main the default branch name for new git repos..."
   )" ]
 }
 
 @test "setup-computer: installs every app in the macOS list in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; setup-computer' _ "$profile" "$calls"
   run grep "^brew install " "$calls"
   [ "$output" = "$(printf 'brew install %s\n' "${mac_apps[@]}")" ]
 }
 
 @test "setup-computer: installs every package in the Arch list in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; setup-computer' _ "$profile" "$calls"
   run grep "^yay " "$calls"
   [ "$output" = "$(printf 'yay -S --needed --noconfirm %s\n' "${arch_apps[@]}")" ]
 }
 
 @test "setup-computer: installs every VS Code extension in the list in zsh on macOS" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; setup-computer' _ "$profile" "$calls"
   run grep "^code --install-extension " "$calls"
   [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
 }
 
 @test "setup-computer: installs every VS Code extension in the list in zsh on Linux" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; setup-computer' _ "$profile" "$calls"
   run grep "^code --install-extension " "$calls"
   [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
 }

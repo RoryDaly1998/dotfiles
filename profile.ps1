@@ -226,6 +226,9 @@ function setup-computer {
     Write-Host "-> Copying VS Code settings..." -ForegroundColor Cyan
     New-Item -ItemType Directory -Force "$env:APPDATA\Code\User" | Out-Null
     Copy-Item "$PSScriptRoot\vscode\settings.json" "$env:APPDATA\Code\User\settings.json" -Force
+
+    Write-Host "-> Making main the default branch name for new git repos..." -ForegroundColor Cyan
+    git config --global init.defaultBranch main
 }
 
 

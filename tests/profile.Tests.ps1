@@ -591,6 +591,7 @@ Describe 'setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         Mock Select-String { Microsoft.PowerShell.Utility\Select-String -Path $fakeProfile -Pattern $Pattern -SimpleMatch -Quiet }
         Mock Add-Content { Microsoft.PowerShell.Management\Add-Content $fakeProfile $Value }
         Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 0 }
+        Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 0 }
     }
 
     AfterEach {
@@ -794,6 +795,11 @@ Describe 'setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         (Get-FileHash $script:vscodeSettings).Hash | Should -Be (Get-FileHash "$repo\vscode\settings.json").Hash
     }
 
+    It 'makes main the default branch name with git config --global init.defaultBranch main' {
+        setup-computer 6>$null
+        $log | Should -Contain 'git config --global init.defaultBranch main'
+    }
+
     It 'prints the step messages in order' {
         New-TerminalSetting
         $output = setup-computer 6>&1 | ForEach-Object { "$_" }
@@ -815,6 +821,7 @@ Describe 'setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
                 '-> Making PowerShell 7 the default in Windows Terminal...'
                 $script:extensions | ForEach-Object { "-> Installing VS Code extension $_..." }
                 '-> Copying VS Code settings...'
+                '-> Making main the default branch name for new git repos...'
             ) -join "`n")
     }
 }

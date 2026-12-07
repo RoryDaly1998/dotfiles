@@ -39,7 +39,7 @@ Open a new terminal.
 | `new-shell <name>` | Creates the folder, runs `git init`, moves into it and copies in `templates/common` and `templates/shell` |
 | `publish-repo [-public]` | Creates a GitHub repo named after the current folder (private unless `-public`), adds it as `origin` and pushes |
 | `python-check` | Runs pytest, ty and ruff in the current project |
-| `setup-computer` | Installs the dev apps and VS Code extensions listed in the function, and copies `vscode/settings.json` into VS Code |
+| `setup-computer` | Installs the dev apps and VS Code extensions listed in the function, copies `vscode/settings.json` into VS Code, and makes `main` the default branch name for new git repos |
 | `upgrade-apps` | Upgrades everything winget/brew/yay installed, plus Claude Code, uv, Rust, uv's Python and VS Code extensions |
 | `view-dotfiles` | Opens `~/dotfiles` in VS Code |
 | `lsfunc` | Lists these commands with a short description |

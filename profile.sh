@@ -178,6 +178,9 @@ setup-computer() {
   fi
   mkdir -p "$vscode_user"
   cp "$HOME/dotfiles/vscode/settings.json" "$vscode_user/settings.json"
+
+  echo "-> Making main the default branch name for new git repos..."
+  git config --global init.defaultBranch main
 }
 
 

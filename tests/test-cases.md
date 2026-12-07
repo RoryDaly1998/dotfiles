@@ -185,6 +185,7 @@ On Windows these cases run only on GitHub Actions, because the PATH step writes 
 - copies `vscode/settings.json` into the VS Code user settings folder
 - creates the VS Code user settings folder when it doesn't exist
 - replaces an existing VS Code `settings.json`
+- makes `main` the default branch name for new git repos with `git config --global init.defaultBranch main`
 - prints the `->` step messages in order
 
 if (Windows) {
