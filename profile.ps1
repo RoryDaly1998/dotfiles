@@ -136,6 +136,7 @@ function setup-computer {
         'Microsoft.PowerShell'
         'Google.Chrome'
         'koalaman.shellcheck'
+        'Camunda.Modeler'
     )
     $extensions = @(
         'anthropic.claude-code'
