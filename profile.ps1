@@ -154,6 +154,7 @@ function setup-computer {
         'ms-vscode.powershell'
         'mads-hartmann.bash-ide-vscode'
         'mechatroner.rainbow-csv'
+        'github.vscode-github-actions'
     )
 
     foreach ($app in $apps) {

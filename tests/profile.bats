@@ -16,6 +16,7 @@ extensions=(
   hediet.vscode-drawio ms-python.python ms-toolsai.jupyter charliermarsh.ruff astral-sh.ty
   rust-lang.rust-analyzer golang.go ms-azuretools.vscode-containers github.vscode-pull-request-github
   pustelto.bracketeer ms-vscode.powershell mads-hartmann.bash-ide-vscode mechatroner.rainbow-csv
+  github.vscode-github-actions
 )
 lsfunc_list='commit "message"   Pull, stage all, commit and push
 venv               Create and activate .venv, install requirements.txt if present
