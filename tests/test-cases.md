@@ -5,7 +5,7 @@ Every test case to write for the functions in `profile.ps1` and `profile.sh`, fo
 - `profile.ps1` is tested in `tests/profile.Tests.ps1` (Pester 5) against Windows.
 - `profile.sh` is tested in `tests/profile.bats` (bats-core) against macOS and Linux (Arch), with the OS faked through `uname`, whatever machine the tests run on.
 - Cases outside an `if` block apply to both profiles. Cases inside `if (...) { }` apply only to that operating system.
-- Every external command is stubbed. Nothing installs, upgrades, pushes or changes system settings for real.
+- Every external command is stubbed. Nothing installs, upgrades, pushes or changes system settings for real, except the Windows `setup-computer` cases, which write the real user PATH and so run only on GitHub Actions' throwaway machines.
 - Cases ending "in zsh" go in `tests/profile.bats` too: they start a real zsh with `run zsh -c 'source "$1"; <stubs>; <command>' _ "$profile"` and skip with a message when zsh isn't installed.
 
 ## Loading the profile
@@ -177,7 +177,49 @@ if (macOS, Linux) {
 
 ## setup-computer
 
-Windows is not tested. `setup-computer` adds folders to the real user PATH with `[Environment]::SetEnvironmentVariable`, which Pester can't replace, so no test can run it safely.
+On Windows these cases run only on GitHub Actions, because the PATH step writes the real user PATH.
+
+- installs every VS Code extension in the list with `code --install-extension <id>`, in order
+- has the same extension list in both profiles
+- keeps installing the remaining extensions when one fails
+- copies `vscode/settings.json` into the VS Code user settings folder
+- creates the VS Code user settings folder when it doesn't exist
+- replaces an existing VS Code `settings.json`
+- prints the `->` step messages in order
+
+if (Windows) {
+
+- installs every app in the list with `winget install --id <id> --exact --accept-package-agreements --accept-source-agreements`, in order
+- keeps installing the remaining apps when one fails
+- installs the MSVC C++ build tools with the VCTools workload
+- runs the Claude Code installer from `https://claude.ai/install.ps1`
+- runs the uv installer from `https://astral.sh/uv/install.ps1`
+- adds the draw.io folder to the user PATH when it isn't there
+- does not add the draw.io folder again when it is already on the user PATH
+- adds the PostgreSQL 18 `bin` folder to the user PATH when it isn't there
+- does not add the PostgreSQL 18 `bin` folder again when it is already on the user PATH
+- keeps the existing user PATH entries when adding a folder
+- reloads `$env:Path` from the machine and user PATH
+- reloads PATH before running `rustup`, `uv` and `npm`
+- runs `rustup default stable`
+- runs `uv python install --default`
+- runs `npm install -g bats`
+- installs the NuGet package provider in PowerShell 5.1
+- installs the NuGet provider before installing any module
+- installs Pester in PowerShell 5.1 and PowerShell 7
+- installs PSScriptAnalyzer in PowerShell 5.1 and PowerShell 7
+- creates the PowerShell 7 profile with the dotfiles line when it doesn't exist
+- creates the PowerShell 7 profile folder when it doesn't exist
+- adds the dotfiles line to an existing PowerShell 7 profile that doesn't have it
+- keeps the existing content of the PowerShell 7 profile when adding the line
+- does not add the dotfiles line twice
+- sets Windows Terminal's `defaultProfile` to PowerShell 7 when its settings file exists
+- leaves the rest of the Windows Terminal settings unchanged
+- prints the yellow "Windows Terminal settings not found" message when its settings file doesn't exist
+- does not create a Windows Terminal settings file when it doesn't exist
+- copies the VS Code settings to `%APPDATA%\Code\User\settings.json`
+
+}
 
 if (macOS) {
 
@@ -216,13 +258,6 @@ if (Linux) {
 
 if (macOS, Linux) {
 
-- installs every VS Code extension in the list with `code --install-extension <id>`, in order
-- has the same extension list in both profiles
-- keeps installing the remaining extensions when one fails
-- copies `vscode/settings.json` into the VS Code user settings folder
-- creates the VS Code user settings folder when it doesn't exist
-- replaces an existing VS Code `settings.json`
-- prints the `->` step messages in order
 - runs the Claude Code installer from `https://claude.ai/install.sh`
 - runs the uv installer from `https://astral.sh/uv/install.sh`
 - runs `uv python install --default` with `~/.local/bin/uv`, so it works before uv is on PATH

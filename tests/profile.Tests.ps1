@@ -26,7 +26,7 @@ BeforeAll {
 
     function Copy-Profile {
         $copy = (New-Item -ItemType Directory (Join-Path $TestDrive ([guid]::NewGuid()))).FullName
-        Copy-Item $profilePath, "$repo\templates" $copy -Recurse
+        Copy-Item $profilePath, "$repo\templates", "$repo\vscode" $copy -Recurse
         $copy
     }
 }
@@ -485,6 +485,337 @@ Describe 'python-check' {
     It 'prints the four step messages in order' {
         $output = python-check 6>&1 | ForEach-Object { "$_" }
         ($output -join "`n") | Should -BeExactly ('-> Running pytest...', '-> Running ty check...', '-> Running ruff check...', '-> Running ruff format check...' -join "`n")
+    }
+}
+
+Describe 'setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
+    BeforeAll {
+        $script:apps = @(
+            'GitHub.cli'
+            'Anthropic.Claude'
+            'Postman.Postman'
+            'Microsoft.VisualStudioCode'
+            'Docker.DockerDesktop'
+            'JGraph.Draw'
+            'AlDanial.Cloc'
+            'PostgreSQL.PostgreSQL.18'
+            'Rustlang.Rustup'
+            'OpenJS.NodeJS.LTS'
+            'GoLang.Go'
+            'SlackTechnologies.Slack'
+            'Microsoft.Teams'
+            'Proton.ProtonVPN'
+            'Zoom.Zoom.EXE'
+            'Unity.UnityHub'
+            'Spotify.Spotify'
+            'Hashicorp.Terraform'
+            'Microsoft.PowerShell'
+            'Google.Chrome'
+            'koalaman.shellcheck'
+            'Camunda.Modeler'
+        )
+        $script:extensions = @(
+            'anthropic.claude-code'
+            'coderabbit.coderabbit-vscode'
+            'fastapilabs.fastapi-vscode'
+            'hediet.vscode-drawio'
+            'ms-python.python'
+            'ms-toolsai.jupyter'
+            'charliermarsh.ruff'
+            'astral-sh.ty'
+            'rust-lang.rust-analyzer'
+            'golang.go'
+            'ms-azuretools.vscode-containers'
+            'github.vscode-pull-request-github'
+            'pustelto.bracketeer'
+            'ms-vscode.powershell'
+            'mads-hartmann.bash-ide-vscode'
+            'mechatroner.rainbow-csv'
+            'github.vscode-github-actions'
+        )
+        $script:hook = '. "$HOME\dotfiles\profile.ps1"'
+        $terminalJson = @'
+{
+    "defaultProfile": "{61c54bbd-c2c6-5271-96e7-009a87ff44bf}",
+    "theme": "dark"
+}
+'@
+        $script:expectedTerminalJson = @'
+{
+    "defaultProfile": "{574e775e-4f2a-5b96-ac1e-a2962a402336}",
+    "theme": "dark"
+}
+'@
+
+        function New-TerminalSetting {
+            New-Item -ItemType Directory (Split-Path $script:terminalSettings) | Out-Null
+            [IO.File]::WriteAllText($script:terminalSettings, $terminalJson)
+        }
+
+        function Get-MachineAndUserPath {
+            [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+        }
+    }
+
+    BeforeEach {
+        $script:savedUserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        $script:savedPath = $env:Path
+        $script:savedLocalAppData = $env:LOCALAPPDATA
+        $script:savedAppData = $env:APPDATA
+        $script:savedProgramFiles = $env:ProgramFiles
+
+        $root = (New-Item -ItemType Directory (Join-Path $TestDrive ([guid]::NewGuid()))).FullName
+        $env:LOCALAPPDATA = "$root\Local"
+        $env:APPDATA = "$root\Roaming"
+        $env:ProgramFiles = "$root\Program Files"
+        $script:drawio = "$root\Local\Programs\draw.io"
+        $script:postgres = "$root\Program Files\PostgreSQL\18\bin"
+        $script:terminalSettings = "$root\Local\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json"
+        $script:vscodeSettings = "$root\Roaming\Code\User\settings.json"
+        $pwshProfile = [Environment]::GetFolderPath('MyDocuments') + '\PowerShell\Microsoft.PowerShell_profile.ps1'
+        $fakeProfile = "$root\Documents\PowerShell\Microsoft.PowerShell_profile.ps1"
+
+        $log = [System.Collections.Generic.List[string]]::new()
+        Mock winget { $log.Add("winget $args"); $global:LASTEXITCODE = 0 }
+        Mock Invoke-RestMethod { "# installer from $Uri" }
+        Mock Invoke-Expression { }
+        Mock rustup { $log.Add("rustup $args"); $global:LASTEXITCODE = 0 }
+        Mock uv { $log.Add("uv $args"); $global:LASTEXITCODE = 0 }
+        Mock npm { $log.Add("npm $args"); $global:LASTEXITCODE = 0 }
+        Mock powershell { $log.Add("powershell $args"); $global:LASTEXITCODE = 0 }
+        Mock pwsh { $log.Add("pwsh $args"); $global:LASTEXITCODE = 0 }
+        Mock New-Item { Microsoft.PowerShell.Management\New-Item @PesterBoundParameters }
+        Mock New-Item { Microsoft.PowerShell.Management\New-Item -ItemType Directory -Force (Split-Path $fakeProfile) } -ParameterFilter { "$Path" -eq (Split-Path $pwshProfile) }
+        Mock Test-Path { Microsoft.PowerShell.Management\Test-Path @PesterBoundParameters }
+        Mock Test-Path { Microsoft.PowerShell.Management\Test-Path $fakeProfile } -ParameterFilter { "$Path" -eq $pwshProfile }
+        Mock Select-String { Microsoft.PowerShell.Utility\Select-String -Path $fakeProfile -Pattern $Pattern -SimpleMatch -Quiet }
+        Mock Add-Content { Microsoft.PowerShell.Management\Add-Content $fakeProfile $Value }
+        Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 0 }
+    }
+
+    AfterEach {
+        [Environment]::SetEnvironmentVariable('Path', $script:savedUserPath, 'User')
+        $env:Path = $script:savedPath
+        $env:LOCALAPPDATA = $script:savedLocalAppData
+        $env:APPDATA = $script:savedAppData
+        $env:ProgramFiles = $script:savedProgramFiles
+    }
+
+    It 'installs every app in the list with winget install --id <id> --exact --accept-package-agreements --accept-source-agreements, in order' {
+        setup-computer 6>$null
+        ($log | Select-Object -First $script:apps.Count) -join '|' | Should -Be (($script:apps | ForEach-Object { "winget install --id $_ --exact --accept-package-agreements --accept-source-agreements" }) -join '|')
+    }
+
+    It 'keeps installing the remaining apps when one fails' {
+        Mock winget { $log.Add("winget $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[2] -eq 'GitHub.cli' }
+        setup-computer 6>$null
+        ($log | Select-Object -First $script:apps.Count) -join '|' | Should -Be (($script:apps | ForEach-Object { "winget install --id $_ --exact --accept-package-agreements --accept-source-agreements" }) -join '|')
+    }
+
+    It 'installs the MSVC C++ build tools with the VCTools workload' {
+        setup-computer 6>$null
+        Should -Invoke winget -Times 1 -Exactly -ParameterFilter { ($args -join '|') -eq 'install|--id|Microsoft.VisualStudio.BuildTools|--exact|--accept-package-agreements|--accept-source-agreements|--override|--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended' }
+    }
+
+    It 'runs the <Name> installer from <Url>' -ForEach @(
+        @{ Name = 'Claude Code'; Url = 'https://claude.ai/install.ps1' }
+        @{ Name = 'uv'; Url = 'https://astral.sh/uv/install.ps1' }
+    ) {
+        setup-computer 6>$null
+        Should -Invoke Invoke-Expression -Times 1 -Exactly -ParameterFilter { $Command -eq "# installer from $Url" }
+    }
+
+    It "adds the <Name> folder to the user PATH when it isn't there" -ForEach @(
+        @{ Name = 'draw.io'; Folder = 'Local\Programs\draw.io' }
+        @{ Name = 'PostgreSQL 18 bin'; Folder = 'Program Files\PostgreSQL\18\bin' }
+    ) {
+        setup-computer 6>$null
+        [Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Should -Contain "$root\$Folder"
+    }
+
+    It 'does not add the <Name> folder again when it is already on the user PATH' -ForEach @(
+        @{ Name = 'draw.io'; Folder = 'Local\Programs\draw.io' }
+        @{ Name = 'PostgreSQL 18 bin'; Folder = 'Program Files\PostgreSQL\18\bin' }
+    ) {
+        [Environment]::SetEnvironmentVariable('Path', "$script:savedUserPath;$root\$Folder", 'User')
+        setup-computer 6>$null
+        @(([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -eq "$root\$Folder").Count | Should -Be 1
+    }
+
+    It 'keeps the existing user PATH entries when adding a folder' {
+        setup-computer 6>$null
+        [Environment]::GetEnvironmentVariable('Path', 'User') | Should -BeExactly "$script:savedUserPath;$script:drawio;$script:postgres"
+    }
+
+    It 'reloads $env:Path from the machine and user PATH' {
+        $env:Path = 'C:\sentinel'
+        setup-computer 6>$null
+        $env:Path | Should -BeExactly (Get-MachineAndUserPath)
+    }
+
+    It 'reloads PATH before running <Command>' -ForEach @(
+        @{ Command = 'rustup' }
+        @{ Command = 'uv' }
+        @{ Command = 'npm' }
+    ) {
+        $seen = [System.Collections.Generic.List[string]]::new()
+        Mock $Command { $seen.Add($env:Path) }
+        $env:Path = 'C:\sentinel'
+        setup-computer 6>$null
+        $seen[0] | Should -BeExactly (Get-MachineAndUserPath)
+    }
+
+    It 'runs rustup default stable' {
+        setup-computer 6>$null
+        Should -Invoke rustup -Times 1 -Exactly -ParameterFilter { "$args" -eq 'default stable' }
+    }
+
+    It 'runs uv python install --default' {
+        setup-computer 6>$null
+        Should -Invoke uv -Times 1 -Exactly -ParameterFilter { "$args" -eq 'python install --default' }
+    }
+
+    It 'runs npm install -g bats' {
+        setup-computer 6>$null
+        Should -Invoke npm -Times 1 -Exactly -ParameterFilter { "$args" -eq 'install -g bats' }
+    }
+
+    It 'installs the NuGet package provider in PowerShell 5.1' {
+        setup-computer 6>$null
+        Should -Invoke powershell -Times 1 -Exactly -ParameterFilter { "$args" -eq '-NoProfile -Command Install-PackageProvider -Name NuGet -Scope CurrentUser -Force' }
+    }
+
+    It 'installs the NuGet provider before installing any module' {
+        setup-computer 6>$null
+        ($log -match '^(powershell|pwsh) ')[0] | Should -Be 'powershell -NoProfile -Command Install-PackageProvider -Name NuGet -Scope CurrentUser -Force'
+    }
+
+    It 'installs <Module> in PowerShell <Version>' -ForEach @(
+        @{ Module = 'Pester'; Version = '5.1'; Shell = 'powershell' }
+        @{ Module = 'Pester'; Version = '7'; Shell = 'pwsh' }
+        @{ Module = 'PSScriptAnalyzer'; Version = '5.1'; Shell = 'powershell' }
+        @{ Module = 'PSScriptAnalyzer'; Version = '7'; Shell = 'pwsh' }
+    ) {
+        setup-computer 6>$null
+        Should -Invoke $Shell -Times 1 -Exactly -ParameterFilter { "$args" -eq "-NoProfile -Command Install-Module $Module -Scope CurrentUser -Force -SkipPublisherCheck" }
+    }
+
+    It "creates the PowerShell 7 profile folder when it doesn't exist" {
+        setup-computer 6>$null
+        Split-Path $fakeProfile | Should -Exist
+    }
+
+    It "creates the PowerShell 7 profile with the dotfiles line when it doesn't exist" {
+        setup-computer 6>$null
+        Get-Content $fakeProfile | Should -BeExactly $script:hook
+    }
+
+    It "adds the dotfiles line to an existing PowerShell 7 profile that doesn't have it" {
+        New-Item -ItemType Directory (Split-Path $fakeProfile) | Out-Null
+        Set-Content $fakeProfile 'Write-Output existing'
+        setup-computer 6>$null
+        (Get-Content $fakeProfile)[-1] | Should -BeExactly $script:hook
+    }
+
+    It 'keeps the existing content of the PowerShell 7 profile when adding the line' {
+        New-Item -ItemType Directory (Split-Path $fakeProfile) | Out-Null
+        Set-Content $fakeProfile 'Write-Output existing'
+        setup-computer 6>$null
+        (Get-Content $fakeProfile)[0] | Should -BeExactly 'Write-Output existing'
+    }
+
+    It 'does not add the dotfiles line twice' {
+        New-Item -ItemType Directory (Split-Path $fakeProfile) | Out-Null
+        Set-Content $fakeProfile 'Write-Output existing', $script:hook
+        setup-computer 6>$null
+        @((Get-Content $fakeProfile) -eq $script:hook).Count | Should -Be 1
+    }
+
+    It "sets Windows Terminal's defaultProfile to PowerShell 7 when its settings file exists" {
+        New-TerminalSetting
+        setup-computer 6>$null
+        ([IO.File]::ReadAllText($script:terminalSettings) | ConvertFrom-Json).defaultProfile | Should -Be '{574e775e-4f2a-5b96-ac1e-a2962a402336}'
+    }
+
+    It 'leaves the rest of the Windows Terminal settings unchanged' {
+        New-TerminalSetting
+        setup-computer 6>$null
+        [IO.File]::ReadAllText($script:terminalSettings) | Should -BeExactly $script:expectedTerminalJson
+    }
+
+    It "prints the yellow Windows Terminal settings not found message when its settings file doesn't exist" {
+        $output = setup-computer 6>&1
+        $output | Where-Object { $_.MessageData.ForegroundColor -eq 'Yellow' } | ForEach-Object { "$_" } | Should -BeExactly '-> Windows Terminal settings not found: open Windows Terminal once, then run setup-computer again to make PowerShell 7 the default.'
+    }
+
+    It "does not create a Windows Terminal settings file when it doesn't exist" {
+        setup-computer 6>$null
+        $script:terminalSettings | Should -Not -Exist
+    }
+
+    It 'installs every VS Code extension in the list with code --install-extension <id>, in order' {
+        setup-computer 6>$null
+        ($log -like 'code *') -join '|' | Should -Be (($script:extensions | ForEach-Object { "code --install-extension $_" }) -join '|')
+    }
+
+    It 'has the same extension list as profile.sh' {
+        setup-computer 6>$null
+        ($log -like 'code *') -replace '^code --install-extension ' -join ' ' | Should -Be (([regex]::Match((Get-Content "$repo\profile.sh" -Raw), '(?s)local extensions=\((.*?)\)').Groups[1].Value.Trim() -split '\s+') -join ' ')
+    }
+
+    It 'keeps installing the remaining extensions when one fails' {
+        Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[1] -eq 'anthropic.claude-code' }
+        setup-computer 6>$null
+        ($log -like 'code *') -join '|' | Should -Be (($script:extensions | ForEach-Object { "code --install-extension $_" }) -join '|')
+    }
+
+    It "creates the VS Code user settings folder when it doesn't exist" {
+        setup-computer 6>$null
+        Split-Path $script:vscodeSettings | Should -Exist
+    }
+
+    It 'copies vscode\settings.json into the VS Code user settings folder' {
+        $copy = Copy-Profile
+        Set-Content "$copy\vscode\settings.json" '{"marker": true}'
+        . "$copy\profile.ps1"
+        setup-computer 6>$null
+        Get-Content $script:vscodeSettings | Should -BeExactly '{"marker": true}'
+    }
+
+    It 'copies the VS Code settings to %APPDATA%\Code\User\settings.json' {
+        setup-computer 6>$null
+        (Get-FileHash $script:vscodeSettings).Hash | Should -Be (Get-FileHash "$repo\vscode\settings.json").Hash
+    }
+
+    It 'replaces an existing VS Code settings.json' {
+        New-Item -ItemType Directory (Split-Path $script:vscodeSettings) | Out-Null
+        Set-Content $script:vscodeSettings 'old'
+        setup-computer 6>$null
+        (Get-FileHash $script:vscodeSettings).Hash | Should -Be (Get-FileHash "$repo\vscode\settings.json").Hash
+    }
+
+    It 'prints the step messages in order' {
+        New-TerminalSetting
+        $output = setup-computer 6>&1 | ForEach-Object { "$_" }
+        ($output -join "`n") | Should -BeExactly (@(
+                $script:apps | ForEach-Object { "-> Installing $_..." }
+                '-> Installing MSVC C++ build tools (needed by Rust, large download)...'
+                '-> Installing Claude Code CLI...'
+                '-> Installing uv...'
+                "-> Adding $script:drawio to PATH..."
+                "-> Adding $script:postgres to PATH..."
+                '-> Reloading PATH so the new commands are found...'
+                '-> Installing the stable Rust toolchain...'
+                '-> Installing Python with uv...'
+                '-> Installing bats (bash test runner)...'
+                '-> Installing the NuGet package provider for PowerShell 5.1 (needed by Install-Module)...'
+                '-> Installing PowerShell module Pester for PowerShell 5.1 and 7...'
+                '-> Installing PowerShell module PSScriptAnalyzer for PowerShell 5.1 and 7...'
+                '-> Loading this profile in PowerShell 7...'
+                '-> Making PowerShell 7 the default in Windows Terminal...'
+                $script:extensions | ForEach-Object { "-> Installing VS Code extension $_..." }
+                '-> Copying VS Code settings...'
+            ) -join "`n")
     }
 }
 
