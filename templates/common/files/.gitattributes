@@ -6,7 +6,7 @@
 *.yaml linguist-detectable
 
 # Don't count jupyter notebooks because they dominate the count.
-*.ipynb linguist-detectable=false   # ignore notebooks in the language stats
+*.ipynb linguist-detectable=false
 
 # Lock files: leave out of the language bar and collapse in pull request diffs
 uv.lock           linguist-generated
