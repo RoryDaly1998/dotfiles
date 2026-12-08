@@ -1,7 +1,7 @@
-function view-dotfiles { code "$HOME\dotfiles" }
+function dot-view { code "$HOME\dotfiles" }
 
 
-function commit {
+function dot-commit {
     param(
         [Parameter(Mandatory=$true, Position=0)]
         [string]$Message
@@ -23,23 +23,23 @@ function commit {
 }
 
 
-function lsfunc {
+function dot-help {
     Write-Host @"
-commit "message"   Pull, stage all, commit and push
-venv               Create and activate .venv, install requirements.txt if present
-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
-new-shell <name>   New shell project with git and the shell template
-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
-python-check       Run pytest, ty and ruff in the current project
-setup-computer     Install dev apps, VS Code extensions and VS Code settings
-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
-view-dotfiles      Open this dotfiles repo in VS Code
-lsfunc             Show this list
+dot-commit "message"   Pull, stage all, commit and push
+dot-venv               Create and activate .venv, install requirements.txt if present
+dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
+dot-new-shell <name>   New shell project with git and the shell template
+dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
+dot-python-check       Run pytest, ty and ruff in the current project
+dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
+dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
+dot-view               Open this dotfiles repo in VS Code
+dot-help               Show this list
 "@
 }
 
 
-function new-python {
+function dot-new-python {
     param(
         [Parameter(Mandatory=$true, Position=0)]
         [string]$Name
@@ -66,7 +66,7 @@ function new-python {
 }
 
 
-function new-shell {
+function dot-new-shell {
     param(
         [Parameter(Mandatory=$true, Position=0)]
         [string]$Name
@@ -87,7 +87,7 @@ function new-shell {
 }
 
 
-function publish-repo {
+function dot-publish-repo {
     param([switch]$Public)
 
     $name = Split-Path -Leaf (Get-Location)
@@ -98,7 +98,7 @@ function publish-repo {
 }
 
 
-function python-check {
+function dot-python-check {
     Write-Host "-> Running pytest..." -ForegroundColor Cyan
     uv run pytest
 
@@ -113,7 +113,7 @@ function python-check {
 }
 
 
-function setup-computer {
+function dot-setup-computer {
     $apps = @(
         'GitHub.cli'
         'Anthropic.Claude'
@@ -215,7 +215,7 @@ function setup-computer {
         $settings = [IO.File]::ReadAllText($terminalSettings) -replace '"defaultProfile":\s*"[^"]*"', '"defaultProfile": "{574e775e-4f2a-5b96-ac1e-a2962a402336}"'
         [IO.File]::WriteAllText($terminalSettings, $settings)
     } else {
-        Write-Host "-> Windows Terminal settings not found: open Windows Terminal once, then run setup-computer again to make PowerShell 7 the default." -ForegroundColor Yellow
+        Write-Host "-> Windows Terminal settings not found: open Windows Terminal once, then run dot-setup-computer again to make PowerShell 7 the default." -ForegroundColor Yellow
     }
 
     foreach ($extension in $extensions) {
@@ -232,7 +232,7 @@ function setup-computer {
 }
 
 
-function upgrade-apps {
+function dot-upgrade-apps {
     Write-Host "-> Upgrading all winget apps..." -ForegroundColor Cyan
     winget upgrade --all --accept-package-agreements --accept-source-agreements
 
@@ -260,7 +260,7 @@ function upgrade-apps {
 }
 
 
-function venv {
+function dot-venv {
     Write-Host "-> Creating virtual environment (.venv)..." -ForegroundColor Cyan
     python -m venv .venv
     if ($LASTEXITCODE -ne 0) { Write-Host "Failed to create virtual environment." -ForegroundColor Red; return }

@@ -5,7 +5,7 @@ Every test case to write for the functions in `profile.ps1` and `profile.sh`, fo
 - `profile.ps1` is tested in `tests/profile.Tests.ps1` (Pester 5) against Windows.
 - `profile.sh` is tested in `tests/profile.bats` (bats-core) against macOS and Linux (Arch), with the OS faked through `uname`, whatever machine the tests run on.
 - Cases outside an `if` block apply to both profiles. Cases inside `if (...) { }` apply only to that operating system.
-- Every external command is stubbed. Nothing installs, upgrades, pushes or changes system settings for real, except the Windows `setup-computer` cases, which write the real user PATH and so run only on GitHub Actions' throwaway machines.
+- Every external command is stubbed. Nothing installs, upgrades, pushes or changes system settings for real, except the Windows `dot-setup-computer` cases, which write the real user PATH and so run only on GitHub Actions' throwaway machines.
 - Cases ending "in zsh" go in `tests/profile.bats` too: they start a real zsh with `run zsh -c 'source "$1"; <stubs>; <command>' _ "$profile"` and skip with a message when zsh isn't installed.
 
 ## Loading the profile
@@ -16,7 +16,7 @@ if (macOS, Linux) {
 
 }
 
-## view-dotfiles
+## dot-view
 
 - opens the dotfiles repo in VS Code
 
@@ -27,7 +27,7 @@ if (macOS, Linux) {
 
 }
 
-## commit
+## dot-commit
 
 - runs `git pull` first
 - runs `git add .` after the pull
@@ -49,7 +49,7 @@ if (Windows) {
 
 if (macOS, Linux) {
 
-- prints `Usage: commit "message"` when no message is given
+- prints `Usage: dot-commit "message"` when no message is given
 - returns 1 when no message is given
 - runs no git command when no message is given
 - treats an empty message like a missing one
@@ -59,7 +59,7 @@ if (macOS, Linux) {
 
 }
 
-## lsfunc
+## dot-help
 
 - prints the expected list, the same text in both profiles
 - lists every command defined in the profile
@@ -71,7 +71,7 @@ if (macOS, Linux) {
 
 }
 
-## new-python
+## dot-new-python
 
 - runs `uv init <name>`
 - does not move, copy or install anything when `uv init` fails
@@ -95,7 +95,7 @@ if (Windows) {
 
 if (macOS, Linux) {
 
-- prints `Usage: new-python <name>` when no name is given
+- prints `Usage: dot-new-python <name>` when no name is given
 - returns 1 when no name is given
 - runs no command when no name is given
 - returns 1 when `uv init` fails
@@ -104,7 +104,7 @@ if (macOS, Linux) {
 
 }
 
-## new-shell
+## dot-new-shell
 
 - creates the `<name>` folder
 - does not run `git init` or copy anything when the folder already exists
@@ -126,7 +126,7 @@ if (Windows) {
 
 if (macOS, Linux) {
 
-- prints `Usage: new-shell <name>` when no name is given
+- prints `Usage: dot-new-shell <name>` when no name is given
 - returns 1 when no name is given
 - creates nothing when no name is given
 - returns 1 when the folder already exists
@@ -135,7 +135,7 @@ if (macOS, Linux) {
 
 }
 
-## publish-repo
+## dot-publish-repo
 
 - names the repo after the current folder
 - passes a folder name containing spaces as one argument
@@ -158,7 +158,7 @@ if (macOS, Linux) {
 
 }
 
-## python-check
+## dot-python-check
 
 - runs `uv run pytest` first
 - runs `uv run ty check` second
@@ -175,7 +175,7 @@ if (macOS, Linux) {
 
 }
 
-## setup-computer
+## dot-setup-computer
 
 On Windows these cases run only on GitHub Actions, because the PATH step writes the real user PATH.
 
@@ -266,7 +266,7 @@ if (macOS, Linux) {
 
 }
 
-## upgrade-apps
+## dot-upgrade-apps
 
 - runs `claude update`
 - runs `uv self update`
@@ -307,7 +307,7 @@ if (macOS, Linux) {
 
 }
 
-## venv
+## dot-venv
 
 - creates `.venv` in the current folder
 - prints `Failed to create virtual environment.` when creating it fails

@@ -1,8 +1,8 @@
-alias view-dotfiles='code ~/dotfiles'
+alias dot-view='code ~/dotfiles'
 
 
-commit() {
-  if [ -z "$1" ]; then echo "Usage: commit \"message\""; return 1; fi
+dot-commit() {
+  if [ -z "$1" ]; then echo "Usage: dot-commit \"message\""; return 1; fi
 
   echo "-> Pulling latest changes..."
   git pull || { echo "Git pull failed. Aborting."; return 1; }
@@ -18,24 +18,24 @@ commit() {
 }
 
 
-lsfunc() {
+dot-help() {
   cat <<'LIST'
-commit "message"   Pull, stage all, commit and push
-venv               Create and activate .venv, install requirements.txt if present
-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
-new-shell <name>   New shell project with git and the shell template
-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
-python-check       Run pytest, ty and ruff in the current project
-setup-computer     Install dev apps, VS Code extensions and VS Code settings
-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
-view-dotfiles      Open this dotfiles repo in VS Code
-lsfunc             Show this list
+dot-commit "message"   Pull, stage all, commit and push
+dot-venv               Create and activate .venv, install requirements.txt if present
+dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
+dot-new-shell <name>   New shell project with git and the shell template
+dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
+dot-python-check       Run pytest, ty and ruff in the current project
+dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
+dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
+dot-view               Open this dotfiles repo in VS Code
+dot-help               Show this list
 LIST
 }
 
 
-new-python() {
-  if [ -z "$1" ]; then echo "Usage: new-python <name>"; return 1; fi
+dot-new-python() {
+  if [ -z "$1" ]; then echo "Usage: dot-new-python <name>"; return 1; fi
   local template="$HOME/dotfiles/templates/python"
 
   echo "-> Running uv init $1 (creates the folder and a git repo)..."
@@ -56,8 +56,8 @@ new-python() {
 }
 
 
-new-shell() {
-  if [ -z "$1" ]; then echo "Usage: new-shell <name>"; return 1; fi
+dot-new-shell() {
+  if [ -z "$1" ]; then echo "Usage: dot-new-shell <name>"; return 1; fi
 
   echo "-> Creating folder $1..."
   mkdir "$1" || return 1
@@ -74,7 +74,7 @@ new-shell() {
 }
 
 
-publish-repo() {
+dot-publish-repo() {
   local name visibility=private
   name="$(basename "$PWD")"
   if [ "$1" = "-public" ]; then visibility=public; fi
@@ -84,7 +84,7 @@ publish-repo() {
 }
 
 
-python-check() {
+dot-python-check() {
   echo "-> Running pytest..."
   uv run pytest
 
@@ -99,7 +99,7 @@ python-check() {
 }
 
 
-setup-computer() {
+dot-setup-computer() {
   local mac_apps=(
     git gh claude postman visual-studio-code docker-desktop drawio cloc postgresql@18
     node go slack microsoft-teams protonvpn zoom unity-hub spotify hashicorp/tap/terraform google-chrome
@@ -184,7 +184,7 @@ setup-computer() {
 }
 
 
-upgrade-apps() {
+dot-upgrade-apps() {
   if [ "$(uname -s)" = "Darwin" ]; then
     echo "-> Upgrading all Homebrew apps..."
     brew update
@@ -211,7 +211,7 @@ upgrade-apps() {
 }
 
 
-venv() {
+dot-venv() {
   echo "-> Creating virtual environment (.venv)..."
   python3 -m venv .venv || { echo "Failed to create virtual environment."; return 1; }
 

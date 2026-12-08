@@ -12,7 +12,7 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 Add-Content $PROFILE '. "$HOME\dotfiles\profile.ps1"'
 ```
 
-`setup-computer` installs PowerShell 7, loads this profile in it and makes it the default in Windows Terminal and the VS Code terminal.
+`dot-setup-computer` installs PowerShell 7, loads this profile in it and makes it the default in Windows Terminal and the VS Code terminal.
 
 **macOS:**
 ```bash
@@ -33,15 +33,15 @@ Open a new terminal.
 
 | Command | What it does |
 |---|---|
-| `commit "message"` | `git pull`, `git add .`, `git commit`, `git push` |
-| `venv` | Creates `.venv`, upgrades pip, installs `requirements.txt` if there is one, activates it |
-| `new-python <name>` | `uv init <name>` (creates the folder and a git repo), moves into it, copies in `templates/common` and `templates/python`, adds ruff, ty, pytest and pytest-mock as dev dependencies |
-| `new-shell <name>` | Creates the folder, runs `git init`, moves into it and copies in `templates/common` and `templates/shell` |
-| `publish-repo [-public]` | Creates a GitHub repo named after the current folder (private unless `-public`), adds it as `origin` and pushes |
-| `python-check` | Runs pytest, ty and ruff in the current project |
-| `setup-computer` | Installs the dev apps and VS Code extensions listed in the function, copies `vscode/settings.json` into VS Code, and makes `main` the default branch name for new git repos |
-| `upgrade-apps` | Upgrades everything winget/brew/yay installed, plus Claude Code, uv, Rust, uv's Python and VS Code extensions |
-| `view-dotfiles` | Opens `~/dotfiles` in VS Code |
-| `lsfunc` | Lists these commands with a short description |
+| `dot-commit "message"` | `git pull`, `git add .`, `git commit`, `git push` |
+| `dot-venv` | Creates `.venv`, upgrades pip, installs `requirements.txt` if there is one, activates it |
+| `dot-new-python <name>` | `uv init <name>` (creates the folder and a git repo), moves into it, copies in `templates/common` and `templates/python`, adds ruff, ty, pytest and pytest-mock as dev dependencies |
+| `dot-new-shell <name>` | Creates the folder, runs `git init`, moves into it and copies in `templates/common` and `templates/shell` |
+| `dot-publish-repo [-public]` | Creates a GitHub repo named after the current folder (private unless `-public`), adds it as `origin` and pushes |
+| `dot-python-check` | Runs pytest, ty and ruff in the current project |
+| `dot-setup-computer` | Installs the dev apps and VS Code extensions listed in the function, copies `vscode/settings.json` into VS Code, and makes `main` the default branch name for new git repos |
+| `dot-upgrade-apps` | Upgrades everything winget/brew/yay installed, plus Claude Code, uv, Rust, uv's Python and VS Code extensions |
+| `dot-view` | Opens `~/dotfiles` in VS Code |
+| `dot-help` | Lists these commands with a short description |
 
 Windows uses `profile.ps1`, macOS/Linux use `profile.sh`. Keep the two in sync.
