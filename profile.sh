@@ -100,24 +100,7 @@ dot-python-check() {
 
 
 dot-setup-computer() {
-  local mac_apps=(
-    git gh claude postman visual-studio-code docker-desktop drawio cloc postgresql@18
-    node go slack microsoft-teams protonvpn zoom unity-hub spotify hashicorp/tap/terraform google-chrome
-    shellcheck bats-core camunda-modeler
-  )
-  local arch_apps=(
-    github-cli postman-bin visual-studio-code-bin docker docker-compose drawio-desktop
-    cloc postgresql rustup base-devel nodejs npm go slack-desktop teams-for-linux-bin
-    proton-vpn-gtk-app zoom unityhub spotify-launcher terraform google-chrome
-    shellcheck bats camunda-modeler-bin
-  )
-  local extensions=(
-    anthropic.claude-code coderabbit.coderabbit-vscode fastapilabs.fastapi-vscode
-    hediet.vscode-drawio ms-python.python ms-toolsai.jupyter charliermarsh.ruff astral-sh.ty
-    rust-lang.rust-analyzer golang.go ms-azuretools.vscode-containers github.vscode-pull-request-github
-    pustelto.bracketeer ms-vscode.powershell mads-hartmann.bash-ide-vscode mechatroner.rainbow-csv
-    github.vscode-github-actions
-  )
+  local app extension
 
   if [ "$(uname -s)" = "Darwin" ]; then
     if ! command -v brew >/dev/null; then
@@ -128,10 +111,11 @@ dot-setup-computer() {
       eval "$(/opt/homebrew/bin/brew shellenv)"
     fi
 
-    for app in "${mac_apps[@]}"; do
+    # Read through fd 3 so installers can still prompt on stdin; the -n check keeps a last line with no newline
+    while IFS= read -r app <&3 || [ -n "$app" ]; do
       echo "-> Installing $app..."
       brew install "$app"
-    done
+    done 3< "$HOME/dotfiles/apps/brew.txt"
 
     echo "-> Putting Postgres on PATH and starting it..."
     brew link --force postgresql@18
@@ -140,10 +124,10 @@ dot-setup-computer() {
     echo "-> Installing Rust..."
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
   else
-    for app in "${arch_apps[@]}"; do
+    while IFS= read -r app <&3 || [ -n "$app" ]; do
       echo "-> Installing $app..."
       yay -S --needed --noconfirm "$app"
-    done
+    done 3< "$HOME/dotfiles/apps/yay.txt"
 
     echo "-> Starting Docker and letting you use it without sudo..."
     sudo systemctl enable --now docker
@@ -166,10 +150,10 @@ dot-setup-computer() {
   echo "-> Installing Python with uv..."
   "$HOME/.local/bin/uv" python install --default
 
-  for extension in "${extensions[@]}"; do
+  while IFS= read -r extension <&3 || [ -n "$extension" ]; do
     echo "-> Installing VS Code extension $extension..."
     code --install-extension "$extension"
-  done
+  done 3< "$HOME/dotfiles/vscode/extensions.txt"
 
   echo "-> Copying VS Code settings..."
   local vscode_user="$HOME/.config/Code/User"

@@ -26,7 +26,7 @@ BeforeAll {
 
     function Copy-Profile {
         $copy = (New-Item -ItemType Directory (Join-Path $TestDrive ([guid]::NewGuid()))).FullName
-        Copy-Item $profilePath, "$repo\templates", "$repo\vscode" $copy -Recurse
+        Copy-Item $profilePath, "$repo\templates", "$repo\vscode", "$repo\apps" $copy -Recurse
         $copy
     }
 }
@@ -492,45 +492,12 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
     BeforeAll {
         $script:apps = @(
             'GitHub.cli'
-            'Anthropic.Claude'
-            'Postman.Postman'
-            'Microsoft.VisualStudioCode'
-            'Docker.DockerDesktop'
-            'JGraph.Draw'
-            'AlDanial.Cloc'
             'PostgreSQL.PostgreSQL.18'
-            'Rustlang.Rustup'
-            'OpenJS.NodeJS.LTS'
-            'GoLang.Go'
-            'SlackTechnologies.Slack'
-            'Microsoft.Teams'
-            'Proton.ProtonVPN'
             'Zoom.Zoom.EXE'
-            'Unity.UnityHub'
-            'Spotify.Spotify'
-            'Hashicorp.Terraform'
-            'Microsoft.PowerShell'
-            'Google.Chrome'
-            'koalaman.shellcheck'
-            'Camunda.Modeler'
         )
         $script:extensions = @(
             'anthropic.claude-code'
-            'coderabbit.coderabbit-vscode'
-            'fastapilabs.fastapi-vscode'
-            'hediet.vscode-drawio'
             'ms-python.python'
-            'ms-toolsai.jupyter'
-            'charliermarsh.ruff'
-            'astral-sh.ty'
-            'rust-lang.rust-analyzer'
-            'golang.go'
-            'ms-azuretools.vscode-containers'
-            'github.vscode-pull-request-github'
-            'pustelto.bracketeer'
-            'ms-vscode.powershell'
-            'mads-hartmann.bash-ide-vscode'
-            'mechatroner.rainbow-csv'
             'github.vscode-github-actions'
         )
         $script:hook = '. "$HOME\dotfiles\profile.ps1"'
@@ -592,6 +559,11 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         Mock Add-Content { Microsoft.PowerShell.Management\Add-Content $fakeProfile $Value }
         Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 0 }
         Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 0 }
+
+        $copy = Copy-Profile
+        Set-Content "$copy\apps\winget.txt" $script:apps
+        Set-Content "$copy\vscode\extensions.txt" $script:extensions
+        . "$copy\profile.ps1"
     }
 
     AfterEach {
@@ -602,9 +574,27 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         $env:ProgramFiles = $script:savedProgramFiles
     }
 
-    It 'installs every app in the list with winget install --id <id> --exact --accept-package-agreements --accept-source-agreements, in order' {
+    It 'installs every app in apps\winget.txt with winget install --id <id> --exact --accept-package-agreements --accept-source-agreements, in order' {
         dot-setup-computer 6>$null
         ($log | Select-Object -First $script:apps.Count) -join '|' | Should -Be (($script:apps | ForEach-Object { "winget install --id $_ --exact --accept-package-agreements --accept-source-agreements" }) -join '|')
+    }
+
+    It 'installs the only app when apps\winget.txt has one line' {
+        Set-Content "$copy\apps\winget.txt" 'GitHub.cli'
+        dot-setup-computer 6>$null
+        ($log -like 'winget install --id * --exact --accept-package-agreements --accept-source-agreements') -join '|' | Should -BeExactly 'winget install --id GitHub.cli --exact --accept-package-agreements --accept-source-agreements'
+    }
+
+    It 'runs no winget install for apps when apps\winget.txt is empty' {
+        [IO.File]::WriteAllText("$copy\apps\winget.txt", '')
+        dot-setup-computer 6>$null
+        @($log -like 'winget install --id * --exact --accept-package-agreements --accept-source-agreements').Count | Should -Be 0
+    }
+
+    It "installs the last app when apps\winget.txt doesn't end with a newline" {
+        [IO.File]::WriteAllText("$copy\apps\winget.txt", "GitHub.cli`nGit.Git")
+        dot-setup-computer 6>$null
+        ($log -like 'winget install --id * --exact --accept-package-agreements --accept-source-agreements') -join '|' | Should -BeExactly 'winget install --id GitHub.cli --exact --accept-package-agreements --accept-source-agreements|winget install --id Git.Git --exact --accept-package-agreements --accept-source-agreements'
     }
 
     It 'keeps installing the remaining apps when one fails' {
@@ -754,14 +744,27 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         $script:terminalSettings | Should -Not -Exist
     }
 
-    It 'installs every VS Code extension in the list with code --install-extension <id>, in order' {
+    It 'installs every VS Code extension in vscode\extensions.txt with code --install-extension <id>, in order' {
         dot-setup-computer 6>$null
         ($log -like 'code *') -join '|' | Should -Be (($script:extensions | ForEach-Object { "code --install-extension $_" }) -join '|')
     }
 
-    It 'has the same extension list as profile.sh' {
+    It 'installs the only VS Code extension when vscode\extensions.txt has one line' {
+        Set-Content "$copy\vscode\extensions.txt" 'ms-python.python'
         dot-setup-computer 6>$null
-        ($log -like 'code *') -replace '^code --install-extension ' -join ' ' | Should -Be (([regex]::Match((Get-Content "$repo\profile.sh" -Raw), '(?s)local extensions=\((.*?)\)').Groups[1].Value.Trim() -split '\s+') -join ' ')
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python'
+    }
+
+    It 'runs no code --install-extension when vscode\extensions.txt is empty' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", '')
+        dot-setup-computer 6>$null
+        @($log -like 'code *').Count | Should -Be 0
+    }
+
+    It "installs the last VS Code extension when vscode\extensions.txt doesn't end with a newline" {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`ngolang.go")
+        dot-setup-computer 6>$null
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
     }
 
     It 'keeps installing the remaining extensions when one fails' {
@@ -776,9 +779,7 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
     }
 
     It 'copies vscode\settings.json into the VS Code user settings folder' {
-        $copy = Copy-Profile
         Set-Content "$copy\vscode\settings.json" '{"marker": true}'
-        . "$copy\profile.ps1"
         dot-setup-computer 6>$null
         Get-Content $script:vscodeSettings | Should -BeExactly '{"marker": true}'
     }

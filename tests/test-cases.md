@@ -179,8 +179,12 @@ if (macOS, Linux) {
 
 On Windows these cases run only on GitHub Actions, because the PATH step writes the real user PATH.
 
-- installs every VS Code extension in the list with `code --install-extension <id>`, in order
-- has the same extension list in both profiles
+The tests write their own short `apps/*.txt` and `vscode/extensions.txt`, so editing the real lists never breaks a test.
+
+- installs every VS Code extension in `vscode/extensions.txt` with `code --install-extension <id>`, in order
+- installs the only VS Code extension when `vscode/extensions.txt` has one line
+- runs no `code --install-extension` when `vscode/extensions.txt` is empty
+- installs the last VS Code extension when `vscode/extensions.txt` doesn't end with a newline
 - keeps installing the remaining extensions when one fails
 - copies `vscode/settings.json` into the VS Code user settings folder
 - creates the VS Code user settings folder when it doesn't exist
@@ -190,7 +194,10 @@ On Windows these cases run only on GitHub Actions, because the PATH step writes 
 
 if (Windows) {
 
-- installs every app in the list with `winget install --id <id> --exact --accept-package-agreements --accept-source-agreements`, in order
+- installs every app in `apps/winget.txt` (next to `profile.ps1`) with `winget install --id <id> --exact --accept-package-agreements --accept-source-agreements`, in order
+- installs the only app when `apps/winget.txt` has one line
+- runs no `winget install` for apps when `apps/winget.txt` is empty
+- installs the last app when `apps/winget.txt` doesn't end with a newline
 - keeps installing the remaining apps when one fails
 - installs the MSVC C++ build tools with the VCTools workload
 - runs the Claude Code installer from `https://claude.ai/install.ps1`
@@ -230,20 +237,28 @@ The Homebrew installer runs through `/bin/bash -c` and `/opt/homebrew/bin/brew`,
 - adds the Homebrew `shellenv` line to `~/.zprofile` when installing Homebrew
 - does not install Homebrew when `brew` is found
 - does not change `~/.zprofile` when `brew` is found
-- installs every app in the macOS list with `brew install <app>`, in order
+- installs every app in `~/dotfiles/apps/brew.txt` with `brew install <app>`, in order
+- installs the only app when `apps/brew.txt` has one line
+- runs no `brew install` when `apps/brew.txt` is empty
+- installs the last app when `apps/brew.txt` doesn't end with a newline
+- installs every app when `brew` reads from stdin
 - keeps installing the remaining apps when one fails
 - runs `brew link --force postgresql@18`
 - runs `brew services start postgresql@18`
 - installs Rust with the rustup installer and `-y`
 - does not run `yay`, `sudo` or `systemctl`
 - copies the VS Code settings to `~/Library/Application Support/Code/User/settings.json`
-- installs every app in the macOS list in zsh
+- installs every app in `apps/brew.txt` in zsh
 
 }
 
 if (Linux) {
 
-- installs every package in the Arch list with `yay -S --needed --noconfirm <package>`, in order
+- installs every package in `~/dotfiles/apps/yay.txt` with `yay -S --needed --noconfirm <package>`, in order
+- installs the only package when `apps/yay.txt` has one line
+- runs no `yay` when `apps/yay.txt` is empty
+- installs the last package when `apps/yay.txt` doesn't end with a newline
+- installs every package when `yay` reads from stdin
 - keeps installing the remaining packages when one fails
 - enables and starts Docker with `systemctl enable --now docker`
 - adds the current user to the `docker` group
@@ -253,7 +268,7 @@ if (Linux) {
 - runs `rustup default stable`
 - does not run `brew`
 - copies the VS Code settings to `~/.config/Code/User/settings.json`
-- installs every package in the Arch list in zsh
+- installs every package in `apps/yay.txt` in zsh
 
 }
 
@@ -262,7 +277,8 @@ if (macOS, Linux) {
 - runs the Claude Code installer from `https://claude.ai/install.sh`
 - runs the uv installer from `https://astral.sh/uv/install.sh`
 - runs `uv python install --default` with `~/.local/bin/uv`, so it works before uv is on PATH
-- installs every VS Code extension in the list in zsh
+- installs every VS Code extension when `code` reads from stdin
+- installs every VS Code extension in `vscode/extensions.txt` in zsh
 
 }
 

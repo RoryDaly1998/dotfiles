@@ -1,23 +1,8 @@
 #!/usr/bin/env bats
 
-mac_apps=(
-  git gh claude postman visual-studio-code docker-desktop drawio cloc postgresql@18
-  node go slack microsoft-teams protonvpn zoom unity-hub spotify hashicorp/tap/terraform google-chrome
-  shellcheck bats-core camunda-modeler
-)
-arch_apps=(
-  github-cli postman-bin visual-studio-code-bin docker docker-compose drawio-desktop
-  cloc postgresql rustup base-devel nodejs npm go slack-desktop teams-for-linux-bin
-  proton-vpn-gtk-app zoom unityhub spotify-launcher terraform google-chrome
-  shellcheck bats camunda-modeler-bin
-)
-extensions=(
-  anthropic.claude-code coderabbit.coderabbit-vscode fastapilabs.fastapi-vscode
-  hediet.vscode-drawio ms-python.python ms-toolsai.jupyter charliermarsh.ruff astral-sh.ty
-  rust-lang.rust-analyzer golang.go ms-azuretools.vscode-containers github.vscode-pull-request-github
-  pustelto.bracketeer ms-vscode.powershell mads-hartmann.bash-ide-vscode mechatroner.rainbow-csv
-  github.vscode-github-actions
-)
+mac_apps=(git postgresql@18 hashicorp/tap/terraform)
+arch_apps=(github-cli base-devel camunda-modeler-bin)
+extensions=(anthropic.claude-code ms-python.python github.vscode-github-actions)
 help_list='dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
@@ -43,6 +28,10 @@ setup() {
   export HOME="$BATS_TEST_TMPDIR/home"
   mkdir -p "$HOME/dotfiles" "$HOME/.local/bin" "$work"
   cp -R "$BATS_TEST_DIRNAME/../templates" "$BATS_TEST_DIRNAME/../vscode" "$HOME/dotfiles"
+  mkdir -p "$HOME/dotfiles/apps"
+  printf '%s\n' "${mac_apps[@]}" > "$HOME/dotfiles/apps/brew.txt"
+  printf '%s\n' "${arch_apps[@]}" > "$HOME/dotfiles/apps/yay.txt"
+  printf '%s\n' "${extensions[@]}" > "$HOME/dotfiles/vscode/extensions.txt"
   printf '#!/bin/sh\necho "$0 $*" >> "%s"\n' "$calls" > "$HOME/.local/bin/uv"
   chmod +x "$HOME/.local/bin/uv"
   cd "$work" || return 1
@@ -631,9 +620,41 @@ setup() {
   [ "$(cat "$HOME/.zprofile")" = "existing" ]
 }
 
-@test "dot-setup-computer: installs every app in the macOS list with brew install, in order on macOS" {
+@test "dot-setup-computer: installs every app in ~/dotfiles/apps/brew.txt with brew install, in order on macOS" {
   uname() { echo Darwin; }
   run dot-setup-computer
+  run grep "^brew install " "$calls"
+  [ "$output" = "$(printf 'brew install %s\n' "${mac_apps[@]}")" ]
+}
+
+@test "dot-setup-computer: installs the only app when apps/brew.txt has one line on macOS" {
+  uname() { echo Darwin; }
+  echo git > "$HOME/dotfiles/apps/brew.txt"
+  run dot-setup-computer
+  run grep "^brew install " "$calls"
+  [ "$output" = "brew install git" ]
+}
+
+@test "dot-setup-computer: runs no brew install when apps/brew.txt is empty on macOS" {
+  uname() { echo Darwin; }
+  : > "$HOME/dotfiles/apps/brew.txt"
+  run dot-setup-computer
+  run grep -c "^brew install " "$calls"
+  [ "$output" = "0" ]
+}
+
+@test "dot-setup-computer: installs the last app when apps/brew.txt doesn't end with a newline on macOS" {
+  uname() { echo Darwin; }
+  printf 'git\ngh' > "$HOME/dotfiles/apps/brew.txt"
+  run dot-setup-computer
+  run grep "^brew install " "$calls"
+  [ "$output" = "$(printf '%s\n' "brew install git" "brew install gh")" ]
+}
+
+@test "dot-setup-computer: installs every app when brew reads from stdin on macOS" {
+  uname() { echo Darwin; }
+  brew() { echo "brew $*" >> "$calls"; cat > /dev/null; }
+  run dot-setup-computer < /dev/null
   run grep "^brew install " "$calls"
   [ "$output" = "$(printf 'brew install %s\n' "${mac_apps[@]}")" ]
 }
@@ -674,9 +695,41 @@ setup() {
   [ "$output" = "0" ]
 }
 
-@test "dot-setup-computer: installs every package in the Arch list with yay -S --needed --noconfirm, in order on Linux" {
+@test "dot-setup-computer: installs every package in ~/dotfiles/apps/yay.txt with yay -S --needed --noconfirm, in order on Linux" {
   uname() { echo Linux; }
   run dot-setup-computer
+  run grep "^yay " "$calls"
+  [ "$output" = "$(printf 'yay -S --needed --noconfirm %s\n' "${arch_apps[@]}")" ]
+}
+
+@test "dot-setup-computer: installs the only package when apps/yay.txt has one line on Linux" {
+  uname() { echo Linux; }
+  echo github-cli > "$HOME/dotfiles/apps/yay.txt"
+  run dot-setup-computer
+  run grep "^yay " "$calls"
+  [ "$output" = "yay -S --needed --noconfirm github-cli" ]
+}
+
+@test "dot-setup-computer: runs no yay when apps/yay.txt is empty on Linux" {
+  uname() { echo Linux; }
+  : > "$HOME/dotfiles/apps/yay.txt"
+  run dot-setup-computer
+  run grep -c "^yay " "$calls"
+  [ "$output" = "0" ]
+}
+
+@test "dot-setup-computer: installs the last package when apps/yay.txt doesn't end with a newline on Linux" {
+  uname() { echo Linux; }
+  printf 'github-cli\nbase-devel' > "$HOME/dotfiles/apps/yay.txt"
+  run dot-setup-computer
+  run grep "^yay " "$calls"
+  [ "$output" = "$(printf '%s\n' "yay -S --needed --noconfirm github-cli" "yay -S --needed --noconfirm base-devel")" ]
+}
+
+@test "dot-setup-computer: installs every package when yay reads from stdin on Linux" {
+  uname() { echo Linux; }
+  yay() { echo "yay $*" >> "$calls"; cat > /dev/null; }
+  run dot-setup-computer < /dev/null
   run grep "^yay " "$calls"
   [ "$output" = "$(printf 'yay -S --needed --noconfirm %s\n' "${arch_apps[@]}")" ]
 }
@@ -782,32 +835,82 @@ setup() {
   [ "$output" = "1" ]
 }
 
-@test "dot-setup-computer: installs every VS Code extension in the list with code --install-extension, in order on macOS" {
+@test "dot-setup-computer: installs every VS Code extension in ~/dotfiles/vscode/extensions.txt with code --install-extension, in order on macOS" {
   uname() { echo Darwin; }
   run dot-setup-computer
   run grep "^code --install-extension " "$calls"
   [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
 }
 
-@test "dot-setup-computer: installs every VS Code extension in the list with code --install-extension, in order on Linux" {
+@test "dot-setup-computer: installs every VS Code extension in ~/dotfiles/vscode/extensions.txt with code --install-extension, in order on Linux" {
   uname() { echo Linux; }
   run dot-setup-computer
   run grep "^code --install-extension " "$calls"
   [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
 }
 
-@test "dot-setup-computer: has the same extension list as profile.ps1 on macOS" {
+@test "dot-setup-computer: installs the only VS Code extension when vscode/extensions.txt has one line on macOS" {
   uname() { echo Darwin; }
+  echo ms-python.python > "$HOME/dotfiles/vscode/extensions.txt"
   run dot-setup-computer
-  run sed -n "s/^code --install-extension //p" "$calls"
-  [ "$output" = "$(sed -n "/^ *\$extensions = @(/,/^ *)/s/^ *'\(.*\)'$/\1/p" "$BATS_TEST_DIRNAME/../profile.ps1")" ]
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "code --install-extension ms-python.python" ]
 }
 
-@test "dot-setup-computer: has the same extension list as profile.ps1 on Linux" {
+@test "dot-setup-computer: installs the only VS Code extension when vscode/extensions.txt has one line on Linux" {
   uname() { echo Linux; }
+  echo ms-python.python > "$HOME/dotfiles/vscode/extensions.txt"
   run dot-setup-computer
-  run sed -n "s/^code --install-extension //p" "$calls"
-  [ "$output" = "$(sed -n "/^ *\$extensions = @(/,/^ *)/s/^ *'\(.*\)'$/\1/p" "$BATS_TEST_DIRNAME/../profile.ps1")" ]
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "code --install-extension ms-python.python" ]
+}
+
+@test "dot-setup-computer: runs no code --install-extension when vscode/extensions.txt is empty on macOS" {
+  uname() { echo Darwin; }
+  : > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-computer
+  run grep -c "^code --install-extension " "$calls"
+  [ "$output" = "0" ]
+}
+
+@test "dot-setup-computer: runs no code --install-extension when vscode/extensions.txt is empty on Linux" {
+  uname() { echo Linux; }
+  : > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-computer
+  run grep -c "^code --install-extension " "$calls"
+  [ "$output" = "0" ]
+}
+
+@test "dot-setup-computer: installs the last VS Code extension when vscode/extensions.txt doesn't end with a newline on macOS" {
+  uname() { echo Darwin; }
+  printf 'ms-python.python\ngolang.go' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-computer
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-computer: installs the last VS Code extension when vscode/extensions.txt doesn't end with a newline on Linux" {
+  uname() { echo Linux; }
+  printf 'ms-python.python\ngolang.go' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-computer
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-computer: installs every VS Code extension when code reads from stdin on macOS" {
+  uname() { echo Darwin; }
+  code() { echo "code $*" >> "$calls"; cat > /dev/null; }
+  run dot-setup-computer < /dev/null
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
+}
+
+@test "dot-setup-computer: installs every VS Code extension when code reads from stdin on Linux" {
+  uname() { echo Linux; }
+  code() { echo "code $*" >> "$calls"; cat > /dev/null; }
+  run dot-setup-computer < /dev/null
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
 }
 
 @test "dot-setup-computer: keeps installing the remaining extensions when one fails on macOS" {
@@ -918,28 +1021,28 @@ setup() {
   )" ]
 }
 
-@test "dot-setup-computer: installs every app in the macOS list in zsh" {
+@test "dot-setup-computer: installs every app in apps/brew.txt in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep "^brew install " "$calls"
   [ "$output" = "$(printf 'brew install %s\n' "${mac_apps[@]}")" ]
 }
 
-@test "dot-setup-computer: installs every package in the Arch list in zsh" {
+@test "dot-setup-computer: installs every package in apps/yay.txt in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep "^yay " "$calls"
   [ "$output" = "$(printf 'yay -S --needed --noconfirm %s\n' "${arch_apps[@]}")" ]
 }
 
-@test "dot-setup-computer: installs every VS Code extension in the list in zsh on macOS" {
+@test "dot-setup-computer: installs every VS Code extension in vscode/extensions.txt in zsh on macOS" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep "^code --install-extension " "$calls"
   [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
 }
 
-@test "dot-setup-computer: installs every VS Code extension in the list in zsh on Linux" {
+@test "dot-setup-computer: installs every VS Code extension in vscode/extensions.txt in zsh on Linux" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep "^code --install-extension " "$calls"

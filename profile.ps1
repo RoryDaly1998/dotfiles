@@ -114,51 +114,7 @@ function dot-python-check {
 
 
 function dot-setup-computer {
-    $apps = @(
-        'GitHub.cli'
-        'Anthropic.Claude'
-        'Postman.Postman'
-        'Microsoft.VisualStudioCode'
-        'Docker.DockerDesktop'
-        'JGraph.Draw'
-        'AlDanial.Cloc'
-        'PostgreSQL.PostgreSQL.18'
-        'Rustlang.Rustup'
-        'OpenJS.NodeJS.LTS'
-        'GoLang.Go'
-        'SlackTechnologies.Slack'
-        'Microsoft.Teams'
-        'Proton.ProtonVPN'
-        'Zoom.Zoom.EXE'
-        'Unity.UnityHub'
-        'Spotify.Spotify'
-        'Hashicorp.Terraform'
-        'Microsoft.PowerShell'
-        'Google.Chrome'
-        'koalaman.shellcheck'
-        'Camunda.Modeler'
-    )
-    $extensions = @(
-        'anthropic.claude-code'
-        'coderabbit.coderabbit-vscode'
-        'fastapilabs.fastapi-vscode'
-        'hediet.vscode-drawio'
-        'ms-python.python'
-        'ms-toolsai.jupyter'
-        'charliermarsh.ruff'
-        'astral-sh.ty'
-        'rust-lang.rust-analyzer'
-        'golang.go'
-        'ms-azuretools.vscode-containers'
-        'github.vscode-pull-request-github'
-        'pustelto.bracketeer'
-        'ms-vscode.powershell'
-        'mads-hartmann.bash-ide-vscode'
-        'mechatroner.rainbow-csv'
-        'github.vscode-github-actions'
-    )
-
-    foreach ($app in $apps) {
+    foreach ($app in Get-Content "$PSScriptRoot\apps\winget.txt") {
         Write-Host "-> Installing $app..." -ForegroundColor Cyan
         winget install --id $app --exact --accept-package-agreements --accept-source-agreements
     }
@@ -218,7 +174,7 @@ function dot-setup-computer {
         Write-Host "-> Windows Terminal settings not found: open Windows Terminal once, then run dot-setup-computer again to make PowerShell 7 the default." -ForegroundColor Yellow
     }
 
-    foreach ($extension in $extensions) {
+    foreach ($extension in Get-Content "$PSScriptRoot\vscode\extensions.txt") {
         Write-Host "-> Installing VS Code extension $extension..." -ForegroundColor Cyan
         code --install-extension $extension
     }

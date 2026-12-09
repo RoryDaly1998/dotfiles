@@ -6,7 +6,7 @@ The repo keeps the name `dotfiles`, and it is still cloned to `~/dotfiles`.
 
 ## Steps, in order
 
-### 1. Add the `dot-` prefix to every command
+### 1. Add the `dot-` prefix to every command (done)
 
 This groups the commands together, so typing `dot-` and pressing Tab lists them all. It also stops generic names like `commit` and `venv` from clashing with other tools or people's own commands.
 
@@ -30,7 +30,7 @@ Things to update:
 - The tests in `tests/`.
 - The naming rule and command names in `CLAUDE.md`.
 
-### 2. Move the app and extension lists into their own files
+### 2. Move the app and extension lists into their own files (done)
 
 At the moment the lists of apps and VS Code extensions sit inside `setup-computer` in both profiles. Move them into plain text files with one entry per line:
 
