@@ -7,7 +7,7 @@ help_list='dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
 dot-new-shell <name>   New shell project with git and the shell template
-dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
+dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
 dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
@@ -498,16 +498,121 @@ setup() {
   [ "$output" = "gh repo create work --source=. --private --push" ]
 }
 
-@test "dot-publish-repo: creates a public repo with -public" {
-  dot-publish-repo -public
-  run cat "$calls"
-  [ "$output" = "gh repo create work --source=. --public --push" ]
-}
-
 @test "dot-publish-repo: creates a private repo when given any other argument" {
   dot-publish-repo -private
   run cat "$calls"
   [ "$output" = "gh repo create work --source=. --private --push" ]
+}
+
+@test "dot-publish-repo: does not add a LICENSE when private" {
+  dot-publish-repo
+  [ ! -e "$work/LICENSE" ]
+}
+
+@test "dot-publish-repo: runs no git command when private" {
+  dot-publish-repo
+  run grep -c "^git" "$calls"
+  [ "$output" = "0" ]
+}
+
+@test "dot-publish-repo: copies the licence template from ~/dotfiles when public and there is no LICENSE" {
+  echo "marker" > "$HOME/dotfiles/templates/public/LICENSE"
+  dot-publish-repo -public
+  [ "$(cat "$work/LICENSE")" = "marker" ]
+}
+
+@test "dot-publish-repo: replaces [year] with the current year and keeps the rest of the template unchanged" {
+  printf 'MIT License\n\nCopyright (c) [year] Someone\n\nLast line\n' > "$HOME/dotfiles/templates/public/LICENSE"
+  dot-publish-repo -public
+  printf 'MIT License\n\nCopyright (c) %s Someone\n\nLast line\n' "$(date +%Y)" > "$BATS_TEST_TMPDIR/expected"
+  run cmp "$BATS_TEST_TMPDIR/expected" "$work/LICENSE"
+  [ "$status" -eq 0 ]
+}
+
+@test "dot-publish-repo: leaves no [year] placeholder in the copied licence" {
+  dot-publish-repo -public
+  run grep -c '\[year\]' "$work/LICENSE"
+  [ "$output" = "0" ]
+}
+
+@test "dot-publish-repo: copies the repo's own MIT licence apart from the copyright line" {
+  dot-publish-repo -public
+  [ -z "$(diff <(grep -v '^Copyright' "$BATS_TEST_DIRNAME/../LICENSE") <(grep -v '^Copyright' "$work/LICENSE"))" ]
+}
+
+@test "dot-publish-repo: returns 1 when the licence template can't be read" {
+  rm "$HOME/dotfiles/templates/public/LICENSE"
+  run dot-publish-repo -public
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-publish-repo: does not create a LICENSE when the licence template can't be read" {
+  rm "$HOME/dotfiles/templates/public/LICENSE"
+  run dot-publish-repo -public
+  [ ! -e "$work/LICENSE" ]
+}
+
+@test "dot-publish-repo: runs no git or gh command when the licence template can't be read" {
+  rm "$HOME/dotfiles/templates/public/LICENSE"
+  run dot-publish-repo -public
+  [ ! -e "$calls" ]
+}
+
+@test "dot-publish-repo: runs git add LICENSE first when public and there is no LICENSE" {
+  dot-publish-repo -public
+  run head -n 1 "$calls"
+  [ "$output" = "git add LICENSE" ]
+}
+
+@test "dot-publish-repo: runs git commit -m \"Add MIT licence\" -- LICENSE after staging" {
+  dot-publish-repo -public
+  run sed -n '1,2p' "$calls"
+  [ "$output" = "$(printf 'git add LICENSE\ngit commit -m Add MIT licence -- LICENSE')" ]
+}
+
+@test "dot-publish-repo: passes Add MIT licence to git commit as one argument" {
+  git() { if [ "$1" = commit ]; then printf '%s\n' "$3" >> "$calls"; fi; }
+  dot-publish-repo -public
+  run head -n 1 "$calls"
+  [ "$output" = "Add MIT licence" ]
+}
+
+@test "dot-publish-repo: prints Git commit failed. Aborting. when git commit fails" {
+  git() { echo "git $*" >> "$calls"; [ "$1" != commit ]; }
+  run dot-publish-repo -public
+  [ "${lines[2]}" = "Git commit failed. Aborting." ]
+}
+
+@test "dot-publish-repo: returns 1 when git commit fails" {
+  git() { echo "git $*" >> "$calls"; [ "$1" != commit ]; }
+  run dot-publish-repo -public
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-publish-repo: does not create the repo when git commit fails" {
+  git() { echo "git $*" >> "$calls"; [ "$1" != commit ]; }
+  run dot-publish-repo -public
+  run grep -c "^gh" "$calls"
+  [ "$output" = "0" ]
+}
+
+@test "dot-publish-repo: creates a public repo with -public after committing the licence" {
+  dot-publish-repo -public
+  run sed -n '2,3p' "$calls"
+  [ "$output" = "$(printf 'git commit -m Add MIT licence -- LICENSE\ngh repo create work --source=. --public --push')" ]
+}
+
+@test "dot-publish-repo: leaves an existing LICENSE unchanged when public" {
+  echo "my own licence" > LICENSE
+  dot-publish-repo -public
+  [ "$(cat "$work/LICENSE")" = "my own licence" ]
+}
+
+@test "dot-publish-repo: only creates the public repo when a LICENSE already exists" {
+  echo "my own licence" > LICENSE
+  dot-publish-repo -public
+  run cat "$calls"
+  [ "$output" = "gh repo create work --source=. --public --push" ]
 }
 
 @test "dot-publish-repo: prints the private message by default" {
@@ -515,23 +620,38 @@ setup() {
   [ "$output" = "-> Creating private GitHub repo 'work' and pushing to it..." ]
 }
 
-@test "dot-publish-repo: prints the public message when public" {
+@test "dot-publish-repo: prints the licence, commit and public messages in order when public and there is no LICENSE" {
+  run dot-publish-repo -public
+  [ "$output" = "$(printf '%s\n' "-> Adding the MIT licence..." "-> Committing the licence..." "-> Creating public GitHub repo 'work' and pushing to it...")" ]
+}
+
+@test "dot-publish-repo: prints only the public message when a LICENSE already exists" {
+  echo "my own licence" > LICENSE
   run dot-publish-repo -public
   [ "$output" = "-> Creating public GitHub repo 'work' and pushing to it..." ]
 }
 
 @test "dot-publish-repo: creates a private repo by default in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; gh() { echo "gh $*" >> "$calls"; }; dot-publish-repo' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; git() { echo "git $*" >> "$calls"; }; gh() { echo "gh $*" >> "$calls"; }; dot-publish-repo' _ "$profile" "$calls"
   run cat "$calls"
   [ "$output" = "gh repo create work --source=. --private --push" ]
 }
 
-@test "dot-publish-repo: creates a public repo with -public in zsh" {
+@test "dot-publish-repo: commits the licence and creates a public repo with -public in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; gh() { echo "gh $*" >> "$calls"; }; dot-publish-repo -public' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; git() { echo "git $*" >> "$calls"; }; gh() { echo "gh $*" >> "$calls"; }; dot-publish-repo -public' _ "$profile" "$calls"
   run cat "$calls"
-  [ "$output" = "gh repo create work --source=. --public --push" ]
+  [ "$output" = "$(printf 'git add LICENSE\ngit commit -m Add MIT licence -- LICENSE\ngh repo create work --source=. --public --push')" ]
+}
+
+@test "dot-publish-repo: copies the licence template and fills in the current year with -public in zsh" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  printf 'MIT License\n\nCopyright (c) [year] Someone\n\nLast line\n' > "$HOME/dotfiles/templates/public/LICENSE"
+  run zsh -c 'source "$1"; git() { :; }; gh() { :; }; dot-publish-repo -public' _ "$profile"
+  printf 'MIT License\n\nCopyright (c) %s Someone\n\nLast line\n' "$(date +%Y)" > "$BATS_TEST_TMPDIR/expected"
+  run cmp "$BATS_TEST_TMPDIR/expected" "$work/LICENSE"
+  [ "$status" -eq 0 ]
 }
 
 @test "dot-python-check: runs uv run pytest first" {

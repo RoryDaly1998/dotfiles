@@ -45,7 +45,7 @@ Each system gets its own app list because the same app often has a different nam
 
 The files hold my own apps, so `dot-setup-computer` works exactly as it does now. Someone who forks the repo just edits the text files instead of the code. Adding an app means adding a line to each of the three app files.
 
-### 3. Add a licence
+### 3. Add a licence (done)
 
 Add a `LICENSE` file with the MIT licence. Without one, other people legally can't reuse the code.
 

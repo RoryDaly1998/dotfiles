@@ -150,7 +150,7 @@ dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
 dot-new-shell <name>   New shell project with git and the shell template
-dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
+dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
 dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
@@ -386,9 +386,11 @@ Describe 'dot-new-shell' {
 
 Describe 'dot-publish-repo' {
     BeforeEach {
+        $log = [System.Collections.Generic.List[string]]::new()
         $work = (New-Item -ItemType Directory -Force (Join-Path (Join-Path $TestDrive ([guid]::NewGuid())) 'work')).FullName
         Push-Location $work
-        Mock gh { }
+        Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 0 }
+        Mock gh { $log.Add("gh $args") }
     }
 
     AfterEach {
@@ -411,9 +413,104 @@ Describe 'dot-publish-repo' {
         Should -Invoke gh -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'repo create work --source=. --private --push' }
     }
 
-    It 'creates a public repo with -public' {
+    It 'creates a private repo when given <Argument>' -ForEach @(
+        @{ Argument = 'other' }
+        @{ Argument = '-private' }
+    ) {
+        $arguments = @($Argument)
+        dot-publish-repo @arguments 6>$null
+        Should -Invoke gh -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'repo create work --source=. --private --push' }
+    }
+
+    It 'does not add a LICENSE when private' {
+        dot-publish-repo 6>$null
+        "$work\LICENSE" | Should -Not -Exist
+    }
+
+    It 'runs no git command when private' {
+        dot-publish-repo 6>$null
+        Should -Invoke git -Times 0 -Exactly
+    }
+
+    It 'copies the licence template from the folder profile.ps1 was loaded from when public and there is no LICENSE' {
+        $copy = Copy-Profile
+        Set-Content "$copy\templates\public\LICENSE" 'marker'
+        . "$copy\profile.ps1"
         dot-publish-repo -public 6>$null
-        Should -Invoke gh -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'repo create work --source=. --public --push' }
+        Get-Content "$work\LICENSE" -Raw | Should -BeExactly (Get-Content "$copy\templates\public\LICENSE" -Raw)
+    }
+
+    It 'replaces [year] with the current year and keeps the rest of the template unchanged' {
+        $copy = Copy-Profile
+        [IO.File]::WriteAllText("$copy\templates\public\LICENSE", "MIT License`n`nCopyright (c) [year] Someone`n`nLast line`n")
+        . "$copy\profile.ps1"
+        dot-publish-repo -public 6>$null
+        [IO.File]::ReadAllText("$work\LICENSE") | Should -BeExactly "MIT License`n`nCopyright (c) $((Get-Date).Year) Someone`n`nLast line`n"
+    }
+
+    It 'leaves no [year] placeholder in the copied licence' {
+        dot-publish-repo -public 6>$null
+        Get-Content "$work\LICENSE" -Raw | Should -Not -Match '\[year\]'
+    }
+
+    It "copies the repo's own MIT licence apart from the copyright line" {
+        dot-publish-repo -public 6>$null
+        (Get-Content "$work\LICENSE" | Where-Object { $_ -notlike 'Copyright*' }) -join "`n" | Should -BeExactly ((Get-Content "$repo\LICENSE" | Where-Object { $_ -notlike 'Copyright*' }) -join "`n")
+    }
+
+    It "stops with an error when the licence template can't be read" {
+        $copy = Copy-Profile
+        Remove-Item "$copy\templates\public\LICENSE"
+        . "$copy\profile.ps1"
+        { dot-publish-repo -public 6>$null } | Should -Throw -ErrorId 'PathNotFound,Microsoft.PowerShell.Commands.GetContentCommand'
+    }
+
+    It "does not create a LICENSE when the licence template can't be read" {
+        $copy = Copy-Profile
+        Remove-Item "$copy\templates\public\LICENSE"
+        . "$copy\profile.ps1"
+        try { dot-publish-repo -public 6>$null } catch { Write-Verbose "dot-publish-repo stopped: $_" }
+        "$work\LICENSE" | Should -Not -Exist
+    }
+
+    It "runs no git or gh command when the licence template can't be read" {
+        $copy = Copy-Profile
+        Remove-Item "$copy\templates\public\LICENSE"
+        . "$copy\profile.ps1"
+        try { dot-publish-repo -public 6>$null } catch { Write-Verbose "dot-publish-repo stopped: $_" }
+        $log.Count | Should -Be 0
+    }
+
+    It 'runs git add LICENSE first when public and there is no LICENSE' {
+        dot-publish-repo -public 6>$null
+        $log[0] | Should -BeExactly 'git add LICENSE'
+    }
+
+    It 'runs git commit -m "Add MIT licence" -- LICENSE after staging' {
+        dot-publish-repo -public 6>$null
+        ($log[0..1] -join '|') | Should -BeExactly 'git add LICENSE|git commit -m Add MIT licence -- LICENSE'
+    }
+
+    It 'passes Add MIT licence to git commit as one argument' {
+        dot-publish-repo -public 6>$null
+        Should -Invoke git -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'commit' -and $args[1] -eq '-m' -and $args[2] -ceq 'Add MIT licence' }
+    }
+
+    It 'prints Git commit failed. Aborting. when git commit fails' {
+        Mock git { $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'commit' }
+        $output = dot-publish-repo -public 6>&1 | ForEach-Object { "$_" }
+        $output[2] | Should -BeExactly 'Git commit failed. Aborting.'
+    }
+
+    It 'does not create the repo when git commit fails' {
+        Mock git { $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'commit' }
+        dot-publish-repo -public 6>$null
+        Should -Invoke gh -Times 0 -Exactly
+    }
+
+    It 'creates a public repo with -public after committing the licence' {
+        dot-publish-repo -public 6>$null
+        ($log[1..2] -join '|') | Should -BeExactly 'git commit -m Add MIT licence -- LICENSE|gh repo create work --source=. --public --push'
     }
 
     It 'creates a public repo with -public in any letter case, such as -<Spelling>' -ForEach @(
@@ -426,13 +523,16 @@ Describe 'dot-publish-repo' {
         Should -Invoke gh -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'repo create work --source=. --public --push' }
     }
 
-    It 'creates a private repo when given <Argument>' -ForEach @(
-        @{ Argument = 'other' }
-        @{ Argument = '-private' }
-    ) {
-        $arguments = @($Argument)
-        dot-publish-repo @arguments 6>$null
-        Should -Invoke gh -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'repo create work --source=. --private --push' }
+    It 'leaves an existing LICENSE unchanged when public' {
+        Set-Content LICENSE 'my own licence'
+        dot-publish-repo -public 6>$null
+        Get-Content "$work\LICENSE" | Should -BeExactly 'my own licence'
+    }
+
+    It 'only creates the public repo when a LICENSE already exists' {
+        Set-Content LICENSE 'my own licence'
+        dot-publish-repo -public 6>$null
+        ($log -join '|') | Should -BeExactly 'gh repo create work --source=. --public --push'
     }
 
     It 'prints the private message by default' {
@@ -440,7 +540,13 @@ Describe 'dot-publish-repo' {
         $output | Should -BeExactly "-> Creating private GitHub repo 'work' and pushing to it..."
     }
 
-    It 'prints the public message when public' {
+    It 'prints the licence, commit and public messages in order when public and there is no LICENSE' {
+        $output = dot-publish-repo -public 6>&1 | ForEach-Object { "$_" }
+        ($output -join "`n") | Should -BeExactly ('-> Adding the MIT licence...', '-> Committing the licence...', "-> Creating public GitHub repo 'work' and pushing to it..." -join "`n")
+    }
+
+    It 'prints only the public message when a LICENSE already exists' {
+        Set-Content LICENSE 'my own licence'
         $output = dot-publish-repo -public 6>&1 | ForEach-Object { "$_" }
         $output | Should -BeExactly "-> Creating public GitHub repo 'work' and pushing to it..."
     }

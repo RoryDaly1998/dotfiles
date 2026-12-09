@@ -24,7 +24,7 @@ dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
 dot-new-shell <name>   New shell project with git and the shell template
-dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
+dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
 dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
@@ -75,9 +75,20 @@ dot-new-shell() {
 
 
 dot-publish-repo() {
-  local name visibility=private
+  local name visibility=private licence
   name="$(basename "$PWD")"
   if [ "$1" = "-public" ]; then visibility=public; fi
+
+  if [ "$visibility" = public ] && [ ! -e LICENSE ]; then
+    echo "-> Adding the MIT licence..."
+    # Read into a variable first so a missing template doesn't leave an empty LICENSE behind.
+    licence="$(sed "s/\[year\]/$(date +%Y)/g" "$HOME/dotfiles/templates/public/LICENSE")" || return 1
+    printf '%s\n' "$licence" > LICENSE
+
+    echo "-> Committing the licence..."
+    git add LICENSE
+    git commit -m "Add MIT licence" -- LICENSE || { echo "Git commit failed. Aborting."; return 1; }
+  fi
 
   echo "-> Creating $visibility GitHub repo '$name' and pushing to it..."
   gh repo create "$name" --source=. "--$visibility" --push

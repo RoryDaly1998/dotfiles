@@ -140,21 +140,41 @@ if (macOS, Linux) {
 - names the repo after the current folder
 - passes a folder name containing spaces as one argument
 - creates a private repo by default: `gh repo create <name> --source=. --private --push`
-- prints `-> Creating private GitHub repo '<name>' and pushing to it...` by default
-- prints `-> Creating public GitHub repo '<name>' and pushing to it...` when public
-- creates a public repo with `-public`
 - creates a private repo when given any other argument
+- does not add a `LICENSE` when private
+- runs no git command when private
+- replaces `[year]` with the current year and keeps the rest of the template unchanged
+- leaves no `[year]` placeholder in the copied licence
+- copies the repo's own MIT licence apart from the copyright line
+- does not create a `LICENSE` when the licence template can't be read
+- runs no git or gh command when the licence template can't be read
+- runs `git add LICENSE` first when public and there is no `LICENSE`
+- runs `git commit -m "Add MIT licence" -- LICENSE` after staging, passing the message as one argument
+- prints `Git commit failed. Aborting.` when `git commit` fails
+- does not create the repo when `git commit` fails
+- creates a public repo with `-public` after committing the licence: `gh repo create <name> --source=. --public --push`
+- leaves an existing `LICENSE` unchanged when public
+- only creates the public repo when a `LICENSE` already exists: no git command
+- prints `-> Creating private GitHub repo '<name>' and pushing to it...` by default
+- prints `-> Adding the MIT licence...`, `-> Committing the licence...` and `-> Creating public GitHub repo '<name>' and pushing to it...` in order when public and there is no `LICENSE`
+- prints only `-> Creating public GitHub repo '<name>' and pushing to it...` when public and a `LICENSE` already exists
 
 if (Windows) {
 
+- copies the licence template from the folder `profile.ps1` was loaded from when public and there is no `LICENSE`
+- stops with an error when the licence template can't be read
 - creates a public repo with `-public` in any letter case, such as `-Public`
 
 }
 
 if (macOS, Linux) {
 
+- copies the licence template from `~/dotfiles` when public and there is no `LICENSE`
+- returns 1 when the licence template can't be read
+- returns 1 when `git commit` fails
 - creates a private repo by default in zsh
-- creates a public repo with `-public` in zsh
+- commits the licence and creates a public repo with `-public` in zsh
+- copies the licence template and fills in the current year with `-public` in zsh
 
 }
 

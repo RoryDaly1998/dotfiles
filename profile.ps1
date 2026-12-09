@@ -29,7 +29,7 @@ dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
 dot-new-shell <name>   New shell project with git and the shell template
-dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public)
+dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
 dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
@@ -92,6 +92,18 @@ function dot-publish-repo {
 
     $name = Split-Path -Leaf (Get-Location)
     $visibility = if ($Public) { 'public' } else { 'private' }
+
+    if ($Public -and -not (Test-Path LICENSE)) {
+        Write-Host "-> Adding the MIT licence..." -ForegroundColor Cyan
+        $licence = (Get-Content "$PSScriptRoot\templates\public\LICENSE" -Raw -ErrorAction Stop) -replace '\[year\]', (Get-Date).Year
+        Set-Content LICENSE $licence -NoNewline
+
+        Write-Host "-> Committing the licence..." -ForegroundColor Cyan
+        git add LICENSE
+        # Quoted so PowerShell passes -- on to git instead of treating it as its own end-of-parameters marker.
+        git commit -m "Add MIT licence" '--' LICENSE
+        if ($LASTEXITCODE -ne 0) { Write-Host "Git commit failed. Aborting." -ForegroundColor Red; return }
+    }
 
     Write-Host "-> Creating $visibility GitHub repo '$name' and pushing to it..." -ForegroundColor Cyan
     gh repo create $name --source=. "--$visibility" --push

@@ -29,6 +29,18 @@ echo 'source ~/dotfiles/profile.sh' >> ~/.bashrc
 
 Open a new terminal.
 
+## Make it yours
+
+This repo holds my own setup. If you want to use it, fork it on GitHub and change these to suit you:
+
+- **Where you clone from:** the `git clone` lines above point at my GitHub account. Clone your fork instead, still to `~/dotfiles`.
+- **Apps:** `apps/brew.txt` (macOS), `apps/yay.txt` (Arch Linux) and `apps/winget.txt` (Windows) list the apps `dot-setup-computer` installs, one per line.
+- **Other setup steps:** besides the app lists, `dot-setup-computer` sets up Postgres, Rust, Claude Code, uv and Python everywhere, Docker on Arch Linux, and the C++ build tools, draw.io and the test tools on Windows. `dot-upgrade-apps` upgrades Claude Code, uv, Rust and Python. To leave any of these out, delete their steps from both `profile.sh` and `profile.ps1`.
+- **VS Code extensions:** `vscode/extensions.txt`, one per line.
+- **VS Code settings:** `vscode/settings.json`. `dot-setup-computer` replaces your VS Code settings with this file, so run it once, on a new computer.
+- **Project templates:** `templates/common`, `templates/python` and `templates/shell` hold the files copied into new projects, including my Claude Code agents and skills.
+- **Licence:** put your own name in `templates/public/LICENSE`, which `dot-publish-repo -public` adds to new public projects. The year fills itself in.
+
 ## Commands
 
 | Command | What it does |
@@ -37,7 +49,7 @@ Open a new terminal.
 | `dot-venv` | Creates `.venv`, upgrades pip, installs `requirements.txt` if there is one, activates it |
 | `dot-new-python <name>` | `uv init <name>` (creates the folder and a git repo), moves into it, copies in `templates/common` and `templates/python`, adds ruff, ty, pytest and pytest-mock as dev dependencies |
 | `dot-new-shell <name>` | Creates the folder, runs `git init`, moves into it and copies in `templates/common` and `templates/shell` |
-| `dot-publish-repo [-public]` | Creates a GitHub repo named after the current folder (private unless `-public`), adds it as `origin` and pushes |
+| `dot-publish-repo [-public]` | Creates a GitHub repo named after the current folder (private unless `-public`), adds it as `origin` and pushes. With `-public`, if the project has no `LICENSE`, it first copies in the MIT licence from `templates/public/LICENSE` with the current year filled in, and commits it |
 | `dot-python-check` | Runs pytest, ty and ruff in the current project |
 | `dot-setup-computer` | Installs the dev apps listed in `apps/brew.txt` (macOS), `apps/yay.txt` (Arch Linux) or `apps/winget.txt` (Windows) and the VS Code extensions listed in `vscode/extensions.txt`, copies `vscode/settings.json` into VS Code (replacing any settings already there, so run it once on a new computer), and makes `main` the default branch name for new git repos |
 | `dot-upgrade-apps` | Upgrades everything winget/brew/yay installed, plus Claude Code, uv, Rust, uv's Python and VS Code extensions |
