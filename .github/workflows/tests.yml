@@ -22,7 +22,10 @@ jobs:
         run: Install-Module Pester -MinimumVersion 5.0 -Scope CurrentUser -Force -SkipPublisherCheck
 
       - name: Run Pester
+        # GitHub Actions starts PowerShell steps with $ErrorActionPreference = 'stop'. Set it back to
+        # PowerShell's default so the profile behaves as it does in a normal terminal.
         run: |
+          $ErrorActionPreference = 'Continue'
           Import-Module Pester -MinimumVersion 5.0
           $config = New-PesterConfiguration
           $config.Run.Path = 'tests'
