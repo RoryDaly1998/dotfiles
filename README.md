@@ -1,8 +1,25 @@
 # dotfiles
 
+[![Tests](https://github.com/RoryDaly1998/dotfiles/actions/workflows/tests.yml/badge.svg)](https://github.com/RoryDaly1998/dotfiles/actions/workflows/tests.yml)
+
+My setup for Windows, macOS and Arch Linux. It's a shell profile that adds a set of `dot-` commands for setting up a new computer, keeping apps up to date and starting new projects: `profile.ps1` for PowerShell on Windows, and `profile.sh` for bash and zsh on macOS and Linux. Both have the same commands, and both are tested on every push.
+
+```
+dot-commit "message"   Pull, stage all, commit and push
+dot-venv               Create and activate .venv, install requirements.txt if present
+dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
+dot-new-shell <name>   New shell project with git and the shell template
+dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
+dot-python-check       Run pytest, ty and ruff in the current project
+dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
+dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
+dot-view               Open this dotfiles repo in VS Code
+dot-help               Show this list
+```
+
 ## Setup
 
-Clone this repo to `~/dotfiles`, then load the profile from your shell.
+Fork this repo on GitHub, then clone your fork to `~/dotfiles` and load the profile from your shell. The commands below clone mine, so swap `RoryDaly1998` for your GitHub username.
 
 **Windows (PowerShell):**
 ```powershell
@@ -31,15 +48,23 @@ Open a new terminal.
 
 ## Make it yours
 
-This repo holds my own setup. If you want to use it, fork it on GitHub and change these to suit you:
+This repo holds my own setup. In your fork, change these to suit you:
 
-- **Where you clone from:** the `git clone` lines above point at my GitHub account. Clone your fork instead, still to `~/dotfiles`.
 - **Apps:** `apps/brew.txt` (macOS), `apps/yay.txt` (Arch Linux) and `apps/winget.txt` (Windows) list the apps `dot-setup-computer` installs, one per line.
 - **Other setup steps:** besides the app lists, `dot-setup-computer` sets up Postgres, Rust, Claude Code, uv and Python everywhere, Docker on Arch Linux, and the C++ build tools, draw.io and the test tools on Windows. `dot-upgrade-apps` upgrades Claude Code, uv, Rust and Python. To leave any of these out, delete their steps from both `profile.sh` and `profile.ps1`.
 - **VS Code extensions:** `vscode/extensions.txt`, one per line.
 - **VS Code settings:** `vscode/settings.json`. `dot-setup-computer` replaces your VS Code settings with this file, so run it once, on a new computer.
 - **Project templates:** `templates/common`, `templates/python` and `templates/shell` hold the files copied into new projects, including my Claude Code agents and skills.
 - **Licence:** put your own name in `templates/public/LICENSE`, which `dot-publish-repo -public` adds to new public projects. The year fills itself in.
+
+## What's opinionated
+
+Read these before you run the commands:
+
+- **`dot-commit` doesn't ask first.** It stages every change in the folder (`git add .`), new files included, then commits and pushes straight away.
+- **`dot-setup-computer` runs installers from the internet.** Homebrew, Rust, Claude Code and uv are installed with their official one-line scripts (`curl ... | sh` on macOS and Linux, `irm ... | iex` on Windows).
+- **`dot-setup-computer` uses `sudo` on Arch Linux** to start Docker and Postgres, set up the Postgres database folder and add you to the `docker` group.
+- **`dot-setup-computer` replaces your VS Code settings** with `vscode/settings.json`.
 
 ## Commands
 
