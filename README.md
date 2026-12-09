@@ -39,7 +39,7 @@ Open a new terminal.
 | `dot-new-shell <name>` | Creates the folder, runs `git init`, moves into it and copies in `templates/common` and `templates/shell` |
 | `dot-publish-repo [-public]` | Creates a GitHub repo named after the current folder (private unless `-public`), adds it as `origin` and pushes |
 | `dot-python-check` | Runs pytest, ty and ruff in the current project |
-| `dot-setup-computer` | Installs the dev apps listed in `apps/brew.txt` (macOS), `apps/yay.txt` (Arch Linux) or `apps/winget.txt` (Windows) and the VS Code extensions listed in `vscode/extensions.txt`, copies `vscode/settings.json` into VS Code, and makes `main` the default branch name for new git repos |
+| `dot-setup-computer` | Installs the dev apps listed in `apps/brew.txt` (macOS), `apps/yay.txt` (Arch Linux) or `apps/winget.txt` (Windows) and the VS Code extensions listed in `vscode/extensions.txt`, copies `vscode/settings.json` into VS Code (replacing any settings already there, so run it once on a new computer), and makes `main` the default branch name for new git repos |
 | `dot-upgrade-apps` | Upgrades everything winget/brew/yay installed, plus Claude Code, uv, Rust, uv's Python and VS Code extensions |
 | `dot-view` | Opens `~/dotfiles` in VS Code |
 | `dot-help` | Lists these commands with a short description |

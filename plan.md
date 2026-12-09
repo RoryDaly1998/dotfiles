@@ -45,17 +45,11 @@ Each system gets its own app list because the same app often has a different nam
 
 The files hold my own apps, so `dot-setup-computer` works exactly as it does now. Someone who forks the repo just edits the text files instead of the code. Adding an app means adding a line to each of the three app files.
 
-### 3. Stop `dot-setup-computer` overwriting VS Code settings
-
-At the moment, every run copies `vscode/settings.json` over the VS Code settings on the machine. Any settings changed on that machine and not copied back into the repo are lost.
-
-Change it to copy the settings only when the machine doesn't have a settings file yet. When one already exists, print a line saying it's being left alone.
-
-### 4. Add a licence
+### 3. Add a licence
 
 Add a `LICENSE` file with the MIT licence. Without one, other people legally can't reuse the code.
 
-### 5. Rewrite the README for other people
+### 4. Rewrite the README for other people
 
 - **Getting started:** fork the repo first, then clone your fork to `~/dotfiles`. That way people can change the app lists and push to their own copy.
 - **Make it yours:** explain that the app lists in `apps/`, the extensions in `vscode/extensions.txt`, the VS Code settings and the project templates are mine, and are meant to be edited.
@@ -63,7 +57,7 @@ Add a `LICENSE` file with the MIT licence. Without one, other people legally can
 - **Show it off:** add a badge showing the tests pass, and paste in the `dot-help` output so visitors can see the commands at a glance.
 - Update the command table with the new names.
 
-### 6. Make the repo public
+### 5. Make the repo public
 
 Do this last, once the steps above are done.
 
@@ -74,4 +68,5 @@ Do this last, once the steps above are done.
 - **An `add-app` command.** Adding a line to a text file is just as easy.
 - **An "upgrade apps that are already installed" flag on `dot-setup-computer`.** Running it again already skips or upgrades installed apps, and `dot-upgrade-apps` upgrades everything.
 - **"Skip extensions" and "only extensions" flags.** If that's ever needed, a separate `dot-install-extensions` command would be simpler than flags.
+- **Stopping `dot-setup-computer` from overwriting the VS Code settings.** It's only meant to be run once, on a new computer, so overwriting is fine. The README says so.
 - **Hiding my email address in the commit history.** I'm happy for it to be public.
