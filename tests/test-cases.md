@@ -181,10 +181,21 @@ On Windows these cases run only on GitHub Actions, because the PATH step writes 
 
 The tests write their own short `apps/*.txt` and `vscode/extensions.txt`, so editing the real lists never breaks a test.
 
+Each list is read one name per line: blank and whitespace-only lines are skipped, spaces and tabs around a name are trimmed, and Windows (CRLF) line endings are ignored. A missing list file shows the shell's normal file not found error, is skipped, and the rest of setup carries on.
+
 - installs every VS Code extension in `vscode/extensions.txt` with `code --install-extension <id>`, in order
 - installs the only VS Code extension when `vscode/extensions.txt` has one line
 - runs no `code --install-extension` when `vscode/extensions.txt` is empty
 - installs the last VS Code extension when `vscode/extensions.txt` doesn't end with a newline
+- installs the clean VS Code extension names when `vscode/extensions.txt` has Windows line endings
+- installs the clean last VS Code extension when `vscode/extensions.txt` has Windows line endings and doesn't end with a newline
+- trims spaces and tabs before and after each VS Code extension in `vscode/extensions.txt`
+- installs just the two VS Code extensions when a blank line separates them in `vscode/extensions.txt`
+- installs just the two VS Code extensions when a line of only spaces and tabs separates them in `vscode/extensions.txt`
+- prints no `-> Installing` message for blank and whitespace-only lines in `vscode/extensions.txt`
+- prints the trimmed VS Code extension name in the `-> Installing` message
+- shows the shell's normal file not found error when `vscode/extensions.txt` is missing
+- carries on with the rest of setup when `vscode/extensions.txt` is missing
 - keeps installing the remaining extensions when one fails
 - copies `vscode/settings.json` into the VS Code user settings folder
 - creates the VS Code user settings folder when it doesn't exist
@@ -198,6 +209,15 @@ if (Windows) {
 - installs the only app when `apps/winget.txt` has one line
 - runs no `winget install` for apps when `apps/winget.txt` is empty
 - installs the last app when `apps/winget.txt` doesn't end with a newline
+- installs the clean app names when `apps/winget.txt` has Windows line endings
+- installs the clean last app when `apps/winget.txt` has Windows line endings and doesn't end with a newline
+- trims spaces and tabs before and after each app in `apps/winget.txt`
+- installs just the two apps when a blank line separates them in `apps/winget.txt`
+- installs just the two apps when a line of only spaces and tabs separates them in `apps/winget.txt`
+- prints no `-> Installing` message for blank and whitespace-only lines in `apps/winget.txt`
+- prints the trimmed app name in the `-> Installing` message
+- shows the shell's normal file not found error when `apps/winget.txt` is missing
+- carries on with the rest of setup when `apps/winget.txt` is missing
 - keeps installing the remaining apps when one fails
 - installs the MSVC C++ build tools with the VCTools workload
 - runs the Claude Code installer from `https://claude.ai/install.ps1`
@@ -241,6 +261,15 @@ The Homebrew installer runs through `/bin/bash -c` and `/opt/homebrew/bin/brew`,
 - installs the only app when `apps/brew.txt` has one line
 - runs no `brew install` when `apps/brew.txt` is empty
 - installs the last app when `apps/brew.txt` doesn't end with a newline
+- installs the clean app names when `apps/brew.txt` has Windows line endings
+- installs the clean last app when `apps/brew.txt` has Windows line endings and doesn't end with a newline
+- trims spaces and tabs before and after each app in `apps/brew.txt`
+- installs just the two apps when a blank line separates them in `apps/brew.txt`
+- installs just the two apps when a line of only spaces and tabs separates them in `apps/brew.txt`
+- prints no `-> Installing` message for blank and whitespace-only lines in `apps/brew.txt`
+- prints the trimmed app name in the `-> Installing` message
+- shows the shell's normal file not found error when `apps/brew.txt` is missing
+- carries on with the rest of setup when `apps/brew.txt` is missing
 - installs every app when `brew` reads from stdin
 - keeps installing the remaining apps when one fails
 - runs `brew link --force postgresql@18`
@@ -249,6 +278,8 @@ The Homebrew installer runs through `/bin/bash -c` and `/opt/homebrew/bin/brew`,
 - does not run `yay`, `sudo` or `systemctl`
 - copies the VS Code settings to `~/Library/Application Support/Code/User/settings.json`
 - installs every app in `apps/brew.txt` in zsh
+- installs the clean apps from `apps/brew.txt` with blank lines, spaces, tabs and Windows line endings in zsh
+- carries on with the rest of setup when `apps/brew.txt` is missing in zsh
 
 }
 
@@ -258,6 +289,15 @@ if (Linux) {
 - installs the only package when `apps/yay.txt` has one line
 - runs no `yay` when `apps/yay.txt` is empty
 - installs the last package when `apps/yay.txt` doesn't end with a newline
+- installs the clean package names when `apps/yay.txt` has Windows line endings
+- installs the clean last package when `apps/yay.txt` has Windows line endings and doesn't end with a newline
+- trims spaces and tabs before and after each package in `apps/yay.txt`
+- installs just the two packages when a blank line separates them in `apps/yay.txt`
+- installs just the two packages when a line of only spaces and tabs separates them in `apps/yay.txt`
+- prints no `-> Installing` message for blank and whitespace-only lines in `apps/yay.txt`
+- prints the trimmed package name in the `-> Installing` message
+- shows the shell's normal file not found error when `apps/yay.txt` is missing
+- carries on with the rest of setup when `apps/yay.txt` is missing
 - installs every package when `yay` reads from stdin
 - keeps installing the remaining packages when one fails
 - enables and starts Docker with `systemctl enable --now docker`
@@ -269,6 +309,8 @@ if (Linux) {
 - does not run `brew`
 - copies the VS Code settings to `~/.config/Code/User/settings.json`
 - installs every package in `apps/yay.txt` in zsh
+- installs the clean packages from `apps/yay.txt` with blank lines, spaces, tabs and Windows line endings in zsh
+- carries on with the rest of setup when `apps/yay.txt` is missing in zsh
 
 }
 
@@ -279,6 +321,8 @@ if (macOS, Linux) {
 - runs `uv python install --default` with `~/.local/bin/uv`, so it works before uv is on PATH
 - installs every VS Code extension when `code` reads from stdin
 - installs every VS Code extension in `vscode/extensions.txt` in zsh
+- installs the clean VS Code extensions from `vscode/extensions.txt` with blank lines, spaces, tabs and Windows line endings in zsh
+- carries on with the rest of setup when `vscode/extensions.txt` is missing in zsh
 
 }
 

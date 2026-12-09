@@ -115,6 +115,8 @@ function dot-python-check {
 
 function dot-setup-computer {
     foreach ($app in Get-Content "$PSScriptRoot\apps\winget.txt") {
+        $app = $app.Trim(" `t")
+        if (-not $app) { continue }
         Write-Host "-> Installing $app..." -ForegroundColor Cyan
         winget install --id $app --exact --accept-package-agreements --accept-source-agreements
     }
@@ -175,6 +177,8 @@ function dot-setup-computer {
     }
 
     foreach ($extension in Get-Content "$PSScriptRoot\vscode\extensions.txt") {
+        $extension = $extension.Trim(" `t")
+        if (-not $extension) { continue }
         Write-Host "-> Installing VS Code extension $extension..." -ForegroundColor Cyan
         code --install-extension $extension
     }

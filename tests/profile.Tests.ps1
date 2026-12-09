@@ -597,6 +597,59 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         ($log -like 'winget install --id * --exact --accept-package-agreements --accept-source-agreements') -join '|' | Should -BeExactly 'winget install --id GitHub.cli --exact --accept-package-agreements --accept-source-agreements|winget install --id Git.Git --exact --accept-package-agreements --accept-source-agreements'
     }
 
+    It 'installs the clean app names when apps\winget.txt has Windows line endings' {
+        [IO.File]::WriteAllText("$copy\apps\winget.txt", "GitHub.cli`r`nGit.Git`r`n")
+        dot-setup-computer 6>$null
+        ($log -like 'winget install --id * --exact --accept-package-agreements --accept-source-agreements') -join '|' | Should -BeExactly 'winget install --id GitHub.cli --exact --accept-package-agreements --accept-source-agreements|winget install --id Git.Git --exact --accept-package-agreements --accept-source-agreements'
+    }
+
+    It "installs the clean last app when apps\winget.txt has Windows line endings and doesn't end with a newline" {
+        [IO.File]::WriteAllText("$copy\apps\winget.txt", "GitHub.cli`r`nGit.Git")
+        dot-setup-computer 6>$null
+        ($log -like 'winget install --id * --exact --accept-package-agreements --accept-source-agreements') -join '|' | Should -BeExactly 'winget install --id GitHub.cli --exact --accept-package-agreements --accept-source-agreements|winget install --id Git.Git --exact --accept-package-agreements --accept-source-agreements'
+    }
+
+    It "shows the shell's normal file not found error when apps\winget.txt is missing" {
+        Remove-Item "$copy\apps\winget.txt"
+        dot-setup-computer 6>$null 2>&1 | Where-Object { $_.FullyQualifiedErrorId -like 'PathNotFound,*' } | ForEach-Object TargetObject | Should -BeExactly "$copy\apps\winget.txt"
+    }
+
+    It 'carries on with the rest of setup when apps\winget.txt is missing' {
+        Remove-Item "$copy\apps\winget.txt"
+        dot-setup-computer 6>$null 2>$null
+        $log | Should -Contain 'git config --global init.defaultBranch main'
+    }
+
+    It 'trims spaces and tabs before and after each app in apps\winget.txt' {
+        [IO.File]::WriteAllText("$copy\apps\winget.txt", " `tGitHub.cli`t `n  Git.Git  `n")
+        dot-setup-computer 6>$null
+        ($log -like 'winget install --id * --exact --accept-package-agreements --accept-source-agreements') -join '|' | Should -BeExactly 'winget install --id GitHub.cli --exact --accept-package-agreements --accept-source-agreements|winget install --id Git.Git --exact --accept-package-agreements --accept-source-agreements'
+    }
+
+    It 'installs just the two apps when a blank line separates them in apps\winget.txt' {
+        [IO.File]::WriteAllText("$copy\apps\winget.txt", "GitHub.cli`n`nGit.Git`n")
+        dot-setup-computer 6>$null
+        ($log -like 'winget install --id * --exact --accept-package-agreements --accept-source-agreements') -join '|' | Should -BeExactly 'winget install --id GitHub.cli --exact --accept-package-agreements --accept-source-agreements|winget install --id Git.Git --exact --accept-package-agreements --accept-source-agreements'
+    }
+
+    It 'installs just the two apps when a line of only spaces and tabs separates them in apps\winget.txt' {
+        [IO.File]::WriteAllText("$copy\apps\winget.txt", "GitHub.cli`n `t `nGit.Git`n")
+        dot-setup-computer 6>$null
+        ($log -like 'winget install --id * --exact --accept-package-agreements --accept-source-agreements') -join '|' | Should -BeExactly 'winget install --id GitHub.cli --exact --accept-package-agreements --accept-source-agreements|winget install --id Git.Git --exact --accept-package-agreements --accept-source-agreements'
+    }
+
+    It 'prints no Installing message for blank and whitespace-only lines in apps\winget.txt' {
+        [IO.File]::WriteAllText("$copy\apps\winget.txt", "GitHub.cli`n`n `t `nGit.Git`n")
+        $output = dot-setup-computer 6>&1 | ForEach-Object { "$_" }
+        @($output -match '^-> Installing \s*\.\.\.$').Count | Should -Be 0
+    }
+
+    It 'prints the trimmed app name in the Installing message' {
+        [IO.File]::WriteAllText("$copy\apps\winget.txt", " `tGitHub.cli`t `n")
+        $output = dot-setup-computer 6>&1 | ForEach-Object { "$_" }
+        $output[0] | Should -BeExactly '-> Installing GitHub.cli...'
+    }
+
     It 'keeps installing the remaining apps when one fails' {
         Mock winget { $log.Add("winget $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[2] -eq 'GitHub.cli' }
         dot-setup-computer 6>$null
@@ -765,6 +818,59 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`ngolang.go")
         dot-setup-computer 6>$null
         ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
+    }
+
+    It 'installs the clean VS Code extension names when vscode\extensions.txt has Windows line endings' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`r`ngolang.go`r`n")
+        dot-setup-computer 6>$null
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
+    }
+
+    It "installs the clean last VS Code extension when vscode\extensions.txt has Windows line endings and doesn't end with a newline" {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`r`ngolang.go")
+        dot-setup-computer 6>$null
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
+    }
+
+    It "shows the shell's normal file not found error when vscode\extensions.txt is missing" {
+        Remove-Item "$copy\vscode\extensions.txt"
+        dot-setup-computer 6>$null 2>&1 | Where-Object { $_.FullyQualifiedErrorId -like 'PathNotFound,*' } | ForEach-Object TargetObject | Should -BeExactly "$copy\vscode\extensions.txt"
+    }
+
+    It 'carries on with the rest of setup when vscode\extensions.txt is missing' {
+        Remove-Item "$copy\vscode\extensions.txt"
+        dot-setup-computer 6>$null 2>$null
+        $log | Should -Contain 'git config --global init.defaultBranch main'
+    }
+
+    It 'trims spaces and tabs before and after each VS Code extension in vscode\extensions.txt' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", " `tms-python.python`t `n  golang.go  `n")
+        dot-setup-computer 6>$null
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
+    }
+
+    It 'installs just the two VS Code extensions when a blank line separates them in vscode\extensions.txt' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`n`ngolang.go`n")
+        dot-setup-computer 6>$null
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
+    }
+
+    It 'installs just the two VS Code extensions when a line of only spaces and tabs separates them in vscode\extensions.txt' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`n `t `ngolang.go`n")
+        dot-setup-computer 6>$null
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
+    }
+
+    It 'prints no Installing message for blank and whitespace-only lines in vscode\extensions.txt' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`n`n `t `ngolang.go`n")
+        $output = dot-setup-computer 6>&1 | ForEach-Object { "$_" }
+        @($output -match '^-> Installing VS Code extension \s*\.\.\.$').Count | Should -Be 0
+    }
+
+    It 'prints the trimmed VS Code extension name in the Installing message' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", " `tms-python.python`t `n")
+        $output = dot-setup-computer 6>&1 | ForEach-Object { "$_" }
+        ($output -like '-> Installing VS Code extension *') -join '|' | Should -BeExactly '-> Installing VS Code extension ms-python.python...'
     }
 
     It 'keeps installing the remaining extensions when one fails' {

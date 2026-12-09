@@ -111,11 +111,13 @@ dot-setup-computer() {
       eval "$(/opt/homebrew/bin/brew shellenv)"
     fi
 
-    # Read through fd 3 so installers can still prompt on stdin; the -n check keeps a last line with no newline
-    while IFS= read -r app <&3 || [ -n "$app" ]; do
+    # Read through fd 3 so installers can still prompt on stdin. tr drops Windows line endings, IFS trims spaces
+    # and tabs, and the || [ -n ] check keeps a last line with no newline.
+    while IFS=$' \t' read -r app <&3 || [ -n "$app" ]; do
+      [ -n "$app" ] || continue
       echo "-> Installing $app..."
       brew install "$app"
-    done 3< "$HOME/dotfiles/apps/brew.txt"
+    done 3< <(tr -d '\r' < "$HOME/dotfiles/apps/brew.txt")
 
     echo "-> Putting Postgres on PATH and starting it..."
     brew link --force postgresql@18
@@ -124,10 +126,11 @@ dot-setup-computer() {
     echo "-> Installing Rust..."
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
   else
-    while IFS= read -r app <&3 || [ -n "$app" ]; do
+    while IFS=$' \t' read -r app <&3 || [ -n "$app" ]; do
+      [ -n "$app" ] || continue
       echo "-> Installing $app..."
       yay -S --needed --noconfirm "$app"
-    done 3< "$HOME/dotfiles/apps/yay.txt"
+    done 3< <(tr -d '\r' < "$HOME/dotfiles/apps/yay.txt")
 
     echo "-> Starting Docker and letting you use it without sudo..."
     sudo systemctl enable --now docker
@@ -150,10 +153,11 @@ dot-setup-computer() {
   echo "-> Installing Python with uv..."
   "$HOME/.local/bin/uv" python install --default
 
-  while IFS= read -r extension <&3 || [ -n "$extension" ]; do
+  while IFS=$' \t' read -r extension <&3 || [ -n "$extension" ]; do
+    [ -n "$extension" ] || continue
     echo "-> Installing VS Code extension $extension..."
     code --install-extension "$extension"
-  done 3< "$HOME/dotfiles/vscode/extensions.txt"
+  done 3< <(tr -d '\r' < "$HOME/dotfiles/vscode/extensions.txt")
 
   echo "-> Copying VS Code settings..."
   local vscode_user="$HOME/.config/Code/User"
