@@ -266,6 +266,7 @@ if (Windows) {
 - installs the NuGet provider before installing any module
 - installs Pester in PowerShell 5.1 and PowerShell 7
 - installs PSScriptAnalyzer in PowerShell 5.1 and PowerShell 7
+- writes the dotfiles line to PowerShell 7's current user, all hosts profile, `Documents\PowerShell\profile.ps1`
 - creates the PowerShell 7 profile with the dotfiles line when it doesn't exist
 - creates the PowerShell 7 profile folder when it doesn't exist
 - adds the dotfiles line to an existing PowerShell 7 profile that doesn't have it

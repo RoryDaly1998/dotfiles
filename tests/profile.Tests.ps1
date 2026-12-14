@@ -713,8 +713,8 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         $script:postgres = "$root\Program Files\PostgreSQL\18\bin"
         $script:terminalSettings = "$root\Local\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json"
         $script:vscodeSettings = "$root\Roaming\Code\User\settings.json"
-        $pwshProfile = [Environment]::GetFolderPath('MyDocuments') + '\PowerShell\Microsoft.PowerShell_profile.ps1'
-        $fakeProfile = "$root\Documents\PowerShell\Microsoft.PowerShell_profile.ps1"
+        $pwshProfile = [Environment]::GetFolderPath('MyDocuments') + '\PowerShell\profile.ps1'
+        $fakeProfile = "$root\Documents\PowerShell\profile.ps1"
 
         $log = [System.Collections.Generic.List[string]]::new()
         Mock winget { $log.Add("winget $args"); $global:LASTEXITCODE = 0 }
@@ -916,6 +916,11 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
     ) {
         dot-setup-computer 6>$null
         Should -Invoke $Shell -Times 1 -Exactly -ParameterFilter { "$args" -eq "-NoProfile -Command Install-Module $Module -Scope CurrentUser -Force -SkipPublisherCheck" }
+    }
+
+    It "writes the dotfiles line to PowerShell 7's current user, all hosts profile" {
+        dot-setup-computer 6>$null
+        Should -Invoke Add-Content -Times 1 -Exactly -ParameterFilter { "$Path" -eq $pwshProfile }
     }
 
     It "creates the PowerShell 7 profile folder when it doesn't exist" {

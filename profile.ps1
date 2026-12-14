@@ -186,7 +186,7 @@ function dot-setup-computer {
     }
 
     Write-Host "-> Loading this profile in PowerShell 7..." -ForegroundColor Cyan
-    $pwshProfile = [Environment]::GetFolderPath('MyDocuments') + '\PowerShell\Microsoft.PowerShell_profile.ps1'
+    $pwshProfile = [Environment]::GetFolderPath('MyDocuments') + '\PowerShell\profile.ps1'
     $hook = '. "$HOME\dotfiles\profile.ps1"'
     New-Item -ItemType Directory -Force (Split-Path $pwshProfile) | Out-Null
     if (-not (Test-Path $pwshProfile) -or -not (Select-String -Path $pwshProfile -SimpleMatch $hook -Quiet)) {
