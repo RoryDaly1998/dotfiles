@@ -277,6 +277,13 @@ setup() {
   [ "$PWD" = "$work" ]
 }
 
+@test "dot-new-python: does not run git init when uv init fails" {
+  uv() { echo "uv $*" >> "$calls"; mkdir "$2"; return 1; }
+  run dot-new-python demo
+  run grep -c "^git" "$calls"
+  [ "$output" = "0" ]
+}
+
 @test "dot-new-python: does not copy anything when uv init fails" {
   uv() { echo "uv $*" >> "$calls"; mkdir "$2"; return 1; }
   run dot-new-python demo
@@ -293,6 +300,13 @@ setup() {
 @test "dot-new-python: moves into the new folder" {
   dot-new-python demo
   [ "$PWD" = "$work/demo" ]
+}
+
+@test "dot-new-python: runs git init inside the new folder" {
+  git() { echo "$PWD: git $*" >> "$calls"; }
+  dot-new-python demo
+  run sed -n 2p "$calls"
+  [ "$output" = "$work/demo: git init" ]
 }
 
 @test "dot-new-python: copies every file in templates/common/files, including hidden files" {
@@ -340,6 +354,7 @@ setup() {
     if [ "$1" = init ]; then mkdir "$2" && touch "$2/pyproject.toml"; fi
     if [ "$1" = add ]; then echo "$PWD: uv $*" >> "$calls"; fi
   }
+  git() { :; }
   dot-new-python demo
   run cat "$calls"
   [ "$output" = "$work/demo: uv add --dev ruff ty pytest pytest-mock" ]
@@ -352,25 +367,25 @@ setup() {
 
 @test "dot-new-python: prints the step messages in order" {
   run dot-new-python demo
-  [ "$output" = "$(printf '%s\n' "-> Running uv init demo (creates the folder and a git repo)..." "-> Moving into demo..." "-> Copying template files..." "-> Adding tool config to pyproject.toml..." "-> Installing dev dependencies...")" ]
+  [ "$output" = "$(printf '%s\n' "-> Running uv init demo..." "-> Moving into demo..." "-> Running git init..." "-> Copying template files..." "-> Adding tool config to pyproject.toml..." "-> Installing dev dependencies...")" ]
 }
 
-@test "dot-new-python: runs uv init and uv add in zsh" {
+@test "dot-new-python: runs uv init, git init and uv add in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; uv() { echo "uv $*" >> "$calls"; if [ "$1" = init ]; then mkdir "$2" && touch "$2/pyproject.toml"; fi; }; dot-new-python demo' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uv() { echo "uv $*" >> "$calls"; if [ "$1" = init ]; then mkdir "$2" && touch "$2/pyproject.toml"; fi; }; git() { echo "git $*" >> "$calls"; }; dot-new-python demo' _ "$profile" "$calls"
   run cat "$calls"
-  [ "$output" = "$(printf '%s\n' "uv init demo" "uv add --dev ruff ty pytest pytest-mock")" ]
+  [ "$output" = "$(printf '%s\n' "uv init demo" "git init" "uv add --dev ruff ty pytest pytest-mock")" ]
 }
 
 @test "dot-new-python: copies templates/common/files in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; uv() { if [ "$1" = init ]; then mkdir "$2" && touch "$2/pyproject.toml"; fi; }; dot-new-python demo' _ "$profile"
+  run zsh -c 'source "$1"; uv() { if [ "$1" = init ]; then mkdir "$2" && touch "$2/pyproject.toml"; fi; }; git() { :; }; dot-new-python demo' _ "$profile"
   [ -z "$(diff -r "$HOME/dotfiles/templates/common/files" "$work/demo" 2>&1 | grep -v "^Only in $work/demo")" ]
 }
 
 @test "dot-new-python: copies templates/python/files in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; uv() { if [ "$1" = init ]; then mkdir "$2" && touch "$2/pyproject.toml"; fi; }; dot-new-python demo' _ "$profile"
+  run zsh -c 'source "$1"; uv() { if [ "$1" = init ]; then mkdir "$2" && touch "$2/pyproject.toml"; fi; }; git() { :; }; dot-new-python demo' _ "$profile"
   [ -z "$(diff -r "$HOME/dotfiles/templates/python/files" "$work/demo" 2>&1 | grep -v "^Only in $work/demo")" ]
 }
 
@@ -504,15 +519,74 @@ setup() {
   [ "$output" = "gh repo create work --source=. --private --push" ]
 }
 
-@test "dot-publish-repo: does not add a LICENSE when private" {
+@test "dot-publish-repo: runs git init first, in the current folder" {
+  git() { echo "$PWD: git $*" >> "$calls"; }
   dot-publish-repo
+  run head -n 1 "$calls"
+  [ "$output" = "$work: git init" ]
+}
+
+@test "dot-publish-repo: checks for an existing commit with git rev-parse --verify --quiet HEAD after git init" {
+  dot-publish-repo
+  run sed -n '1,2p' "$calls"
+  [ "$output" = "$(printf 'git init\ngit rev-parse --verify --quiet HEAD')" ]
+}
+
+@test "dot-publish-repo: does not make an initial commit when the repo already has commits" {
+  dot-publish-repo
+  run grep -c "^git \(add\|commit\)" "$calls"
+  [ "$output" = "0" ]
+}
+
+@test "dot-publish-repo: runs git add . then git commit -m \"Initial commit.\" when the repo has no commits" {
+  git() { echo "git $*" >> "$calls"; [ "$1" != rev-parse ]; }
+  dot-publish-repo
+  run sed -n '3,4p' "$calls"
+  [ "$output" = "$(printf 'git add .\ngit commit -m Initial commit.')" ]
+}
+
+@test "dot-publish-repo: passes Initial commit. to git commit as one argument" {
+  git() { if [ "$1" = commit ]; then printf '%s\n' "$3" >> "$calls"; fi; [ "$1" != rev-parse ]; }
+  dot-publish-repo
+  run head -n 1 "$calls"
+  [ "$output" = "Initial commit." ]
+}
+
+@test "dot-publish-repo: prints Git commit failed. Aborting. when the initial commit fails" {
+  git() { echo "git $*" >> "$calls"; [ "$1" != rev-parse ] && [ "$1" != commit ]; }
+  run dot-publish-repo
+  [ "${lines[2]}" = "Git commit failed. Aborting." ]
+}
+
+@test "dot-publish-repo: returns 1 when the initial commit fails" {
+  git() { echo "git $*" >> "$calls"; [ "$1" != rev-parse ] && [ "$1" != commit ]; }
+  run dot-publish-repo
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-publish-repo: does not add a LICENSE when the initial commit fails" {
+  git() { echo "git $*" >> "$calls"; [ "$1" != rev-parse ] && [ "$1" != commit ]; }
+  run dot-publish-repo -public
   [ ! -e "$work/LICENSE" ]
 }
 
-@test "dot-publish-repo: runs no git command when private" {
-  dot-publish-repo
-  run grep -c "^git" "$calls"
+@test "dot-publish-repo: does not create the repo when the initial commit fails" {
+  git() { echo "git $*" >> "$calls"; [ "$1" != rev-parse ] && [ "$1" != commit ]; }
+  run dot-publish-repo
+  run grep -c "^gh" "$calls"
   [ "$output" = "0" ]
+}
+
+@test "dot-publish-repo: makes the initial commit before adding the licence when public, there is no LICENSE and the repo has no commits" {
+  git() { echo "git $*" >> "$calls"; [ "$1" != rev-parse ]; }
+  dot-publish-repo -public
+  run sed -n '4,5p' "$calls"
+  [ "$output" = "$(printf 'git commit -m Initial commit.\ngit add LICENSE')" ]
+}
+
+@test "dot-publish-repo: does not add a LICENSE when private" {
+  dot-publish-repo
+  [ ! -e "$work/LICENSE" ]
 }
 
 @test "dot-publish-repo: copies the licence template from ~/dotfiles when public and there is no LICENSE" {
@@ -552,21 +626,22 @@ setup() {
   [ ! -e "$work/LICENSE" ]
 }
 
-@test "dot-publish-repo: runs no git or gh command when the licence template can't be read" {
+@test "dot-publish-repo: does not stage, commit or create the repo when the licence template can't be read" {
   rm "$HOME/dotfiles/templates/public/LICENSE"
   run dot-publish-repo -public
-  [ ! -e "$calls" ]
+  run cat "$calls"
+  [ "$output" = "$(printf 'git init\ngit rev-parse --verify --quiet HEAD')" ]
 }
 
-@test "dot-publish-repo: runs git add LICENSE first when public and there is no LICENSE" {
+@test "dot-publish-repo: runs git add LICENSE after the commit check when public and there is no LICENSE" {
   dot-publish-repo -public
-  run head -n 1 "$calls"
-  [ "$output" = "git add LICENSE" ]
+  run sed -n '2,3p' "$calls"
+  [ "$output" = "$(printf 'git rev-parse --verify --quiet HEAD\ngit add LICENSE')" ]
 }
 
 @test "dot-publish-repo: runs git commit -m \"Add MIT licence\" -- LICENSE after staging" {
   dot-publish-repo -public
-  run sed -n '1,2p' "$calls"
+  run sed -n '3,4p' "$calls"
   [ "$output" = "$(printf 'git add LICENSE\ngit commit -m Add MIT licence -- LICENSE')" ]
 }
 
@@ -580,7 +655,7 @@ setup() {
 @test "dot-publish-repo: prints Git commit failed. Aborting. when git commit fails" {
   git() { echo "git $*" >> "$calls"; [ "$1" != commit ]; }
   run dot-publish-repo -public
-  [ "${lines[2]}" = "Git commit failed. Aborting." ]
+  [ "${lines[3]}" = "Git commit failed. Aborting." ]
 }
 
 @test "dot-publish-repo: returns 1 when git commit fails" {
@@ -598,7 +673,7 @@ setup() {
 
 @test "dot-publish-repo: creates a public repo with -public after committing the licence" {
   dot-publish-repo -public
-  run sed -n '2,3p' "$calls"
+  run sed -n '4,5p' "$calls"
   [ "$output" = "$(printf 'git commit -m Add MIT licence -- LICENSE\ngh repo create work --source=. --public --push')" ]
 }
 
@@ -608,41 +683,54 @@ setup() {
   [ "$(cat "$work/LICENSE")" = "my own licence" ]
 }
 
-@test "dot-publish-repo: only creates the public repo when a LICENSE already exists" {
+@test "dot-publish-repo: only runs git init, the commit check and gh repo create when public and a LICENSE already exists" {
   echo "my own licence" > LICENSE
   dot-publish-repo -public
   run cat "$calls"
-  [ "$output" = "gh repo create work --source=. --public --push" ]
+  [ "$output" = "$(printf 'git init\ngit rev-parse --verify --quiet HEAD\ngh repo create work --source=. --public --push')" ]
 }
 
-@test "dot-publish-repo: prints the private message by default" {
+@test "dot-publish-repo: prints the git init and private messages by default" {
   run dot-publish-repo
-  [ "$output" = "-> Creating private GitHub repo 'work' and pushing to it..." ]
+  [ "$output" = "$(printf '%s\n' "-> Running git init..." "-> Creating private GitHub repo 'work' and pushing to it...")" ]
 }
 
-@test "dot-publish-repo: prints the licence, commit and public messages in order when public and there is no LICENSE" {
+@test "dot-publish-repo: prints the git init, initial commit and private messages in order when the repo has no commits" {
+  git() { echo "git $*" >> "$calls"; [ "$1" != rev-parse ]; }
+  run dot-publish-repo
+  [ "$output" = "$(printf '%s\n' "-> Running git init..." "-> Making the initial commit..." "-> Creating private GitHub repo 'work' and pushing to it...")" ]
+}
+
+@test "dot-publish-repo: prints the git init, licence, commit and public messages in order when public and there is no LICENSE" {
   run dot-publish-repo -public
-  [ "$output" = "$(printf '%s\n' "-> Adding the MIT licence..." "-> Committing the licence..." "-> Creating public GitHub repo 'work' and pushing to it...")" ]
+  [ "$output" = "$(printf '%s\n' "-> Running git init..." "-> Adding the MIT licence..." "-> Committing the licence..." "-> Creating public GitHub repo 'work' and pushing to it...")" ]
 }
 
-@test "dot-publish-repo: prints only the public message when a LICENSE already exists" {
+@test "dot-publish-repo: prints the git init and public messages when a LICENSE already exists" {
   echo "my own licence" > LICENSE
   run dot-publish-repo -public
-  [ "$output" = "-> Creating public GitHub repo 'work' and pushing to it..." ]
+  [ "$output" = "$(printf '%s\n' "-> Running git init..." "-> Creating public GitHub repo 'work' and pushing to it...")" ]
 }
 
-@test "dot-publish-repo: creates a private repo by default in zsh" {
+@test "dot-publish-repo: runs git init, checks for a commit and creates a private repo by default in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   run zsh -c 'source "$1"; calls="$2"; git() { echo "git $*" >> "$calls"; }; gh() { echo "gh $*" >> "$calls"; }; dot-publish-repo' _ "$profile" "$calls"
   run cat "$calls"
-  [ "$output" = "gh repo create work --source=. --private --push" ]
+  [ "$output" = "$(printf 'git init\ngit rev-parse --verify --quiet HEAD\ngh repo create work --source=. --private --push')" ]
+}
+
+@test "dot-publish-repo: makes the initial commit when the repo has no commits in zsh" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  run zsh -c 'source "$1"; calls="$2"; git() { echo "git $*" >> "$calls"; [ "$1" != rev-parse ]; }; gh() { echo "gh $*" >> "$calls"; }; dot-publish-repo' _ "$profile" "$calls"
+  run cat "$calls"
+  [ "$output" = "$(printf 'git init\ngit rev-parse --verify --quiet HEAD\ngit add .\ngit commit -m Initial commit.\ngh repo create work --source=. --private --push')" ]
 }
 
 @test "dot-publish-repo: commits the licence and creates a public repo with -public in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   run zsh -c 'source "$1"; calls="$2"; git() { echo "git $*" >> "$calls"; }; gh() { echo "gh $*" >> "$calls"; }; dot-publish-repo -public' _ "$profile" "$calls"
   run cat "$calls"
-  [ "$output" = "$(printf 'git add LICENSE\ngit commit -m Add MIT licence -- LICENSE\ngh repo create work --source=. --public --push')" ]
+  [ "$output" = "$(printf 'git init\ngit rev-parse --verify --quiet HEAD\ngit add LICENSE\ngit commit -m Add MIT licence -- LICENSE\ngh repo create work --source=. --public --push')" ]
 }
 
 @test "dot-publish-repo: copies the licence template and fills in the current year with -public in zsh" {

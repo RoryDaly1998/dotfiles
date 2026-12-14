@@ -38,11 +38,14 @@ dot-new-python() {
   if [ -z "$1" ]; then echo "Usage: dot-new-python <name>"; return 1; fi
   local template="$HOME/dotfiles/templates/python"
 
-  echo "-> Running uv init $1 (creates the folder and a git repo)..."
+  echo "-> Running uv init $1..."
   uv init "$1" || return 1
 
   echo "-> Moving into $1..."
   cd "$1" || return 1
+
+  echo "-> Running git init..."
+  git init
 
   echo "-> Copying template files..."
   cp -R "$HOME/dotfiles/templates/common/files/." .
@@ -78,6 +81,15 @@ dot-publish-repo() {
   local name visibility=private licence
   name="$(basename "$PWD")"
   if [ "$1" = "-public" ]; then visibility=public; fi
+
+  echo "-> Running git init..."
+  git init
+
+  if ! git rev-parse --verify --quiet HEAD > /dev/null; then
+    echo "-> Making the initial commit..."
+    git add .
+    git commit -m "Initial commit." || { echo "Git commit failed. Aborting."; return 1; }
+  fi
 
   if [ "$visibility" = public ] && [ ! -e LICENSE ]; then
     echo "-> Adding the MIT licence..."

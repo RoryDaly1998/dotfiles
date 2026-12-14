@@ -187,6 +187,7 @@ Describe 'dot-new-python' {
             }
             $global:LASTEXITCODE = 0
         }
+        Mock git { $log.Add("$((Get-Location).Path): git $args"); $global:LASTEXITCODE = 0 }
     }
 
     AfterEach {
@@ -200,7 +201,7 @@ Describe 'dot-new-python' {
     }
 
     It 'runs no command without a name' {
-        $shell = [powershell]::Create().AddScript('param($path, $log) . $path; function uv { $log.Add("uv $args") }; dot-new-python').AddArgument($profilePath).AddArgument($log)
+        $shell = [powershell]::Create().AddScript('param($path, $log) . $path; function uv { $log.Add("uv $args") }; function git { $log.Add("git $args") }; dot-new-python').AddArgument($profilePath).AddArgument($log)
         $shell.Invoke() | Out-Null
         $log.Count | Should -Be 0
     }
@@ -214,6 +215,12 @@ Describe 'dot-new-python' {
         Mock uv { New-Item -ItemType Directory $args[1] | Out-Null; $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'init' }
         dot-new-python demo 6>$null
         (Get-Location).Path | Should -Be $work
+    }
+
+    It 'does not run git init when uv init fails' {
+        Mock uv { New-Item -ItemType Directory $args[1] | Out-Null; $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'init' }
+        dot-new-python demo 6>$null
+        Should -Invoke git -Times 0 -Exactly
     }
 
     It 'does not copy anything when uv init fails' {
@@ -231,6 +238,11 @@ Describe 'dot-new-python' {
     It 'moves into the new folder' {
         dot-new-python demo 6>$null
         (Get-Location).Path | Should -Be "$work\demo"
+    }
+
+    It 'runs git init inside the new folder' {
+        dot-new-python demo 6>$null
+        $log[1] | Should -Be "$work\demo: git init"
     }
 
     It 'copies every file in templates\common\files, including hidden files' {
@@ -289,7 +301,7 @@ Describe 'dot-new-python' {
 
     It 'prints the step messages in order' {
         $output = dot-new-python demo 6>&1 | ForEach-Object { "$_" }
-        ($output -join "`n") | Should -BeExactly ('-> Running uv init demo (creates the folder and a git repo)...', '-> Moving into demo...', '-> Copying template files...', '-> Adding tool config to pyproject.toml...', '-> Installing dev dependencies...' -join "`n")
+        ($output -join "`n") | Should -BeExactly ('-> Running uv init demo...', '-> Moving into demo...', '-> Running git init...', '-> Copying template files...', '-> Adding tool config to pyproject.toml...', '-> Installing dev dependencies...' -join "`n")
     }
 }
 
@@ -422,14 +434,64 @@ Describe 'dot-publish-repo' {
         Should -Invoke gh -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'repo create work --source=. --private --push' }
     }
 
-    It 'does not add a LICENSE when private' {
+    It 'runs git init first, in the current folder' {
+        Mock git { $log.Add("$((Get-Location).Path): git $args"); $global:LASTEXITCODE = 0 }
         dot-publish-repo 6>$null
+        $log[0] | Should -BeExactly "${work}: git init"
+    }
+
+    It 'checks for an existing commit with git rev-parse --verify --quiet HEAD after git init' {
+        dot-publish-repo 6>$null
+        ($log[0..1] -join '|') | Should -BeExactly 'git init|git rev-parse --verify --quiet HEAD'
+    }
+
+    It 'does not make an initial commit when the repo already has commits' {
+        dot-publish-repo 6>$null
+        Should -Invoke git -Times 0 -Exactly -ParameterFilter { $args[0] -in 'add', 'commit' }
+    }
+
+    It 'runs git add . then git commit -m "Initial commit." when the repo has no commits' {
+        Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'rev-parse' }
+        dot-publish-repo 6>$null
+        ($log[2..3] -join '|') | Should -BeExactly 'git add .|git commit -m Initial commit.'
+    }
+
+    It 'passes Initial commit. to git commit as one argument' {
+        Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'rev-parse' }
+        dot-publish-repo 6>$null
+        Should -Invoke git -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'commit' -and $args[1] -eq '-m' -and $args[2] -ceq 'Initial commit.' }
+    }
+
+    It 'prints Git commit failed. Aborting. when the initial commit fails' {
+        Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'rev-parse' }
+        Mock git { $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'commit' }
+        $output = dot-publish-repo 6>&1 | ForEach-Object { "$_" }
+        $output[2] | Should -BeExactly 'Git commit failed. Aborting.'
+    }
+
+    It 'does not add a LICENSE when the initial commit fails' {
+        Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'rev-parse' }
+        Mock git { $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'commit' }
+        dot-publish-repo -public 6>$null
         "$work\LICENSE" | Should -Not -Exist
     }
 
-    It 'runs no git command when private' {
+    It 'does not create the repo when the initial commit fails' {
+        Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'rev-parse' }
+        Mock git { $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'commit' }
         dot-publish-repo 6>$null
-        Should -Invoke git -Times 0 -Exactly
+        Should -Invoke gh -Times 0 -Exactly
+    }
+
+    It 'makes the initial commit before adding the licence when public, there is no LICENSE and the repo has no commits' {
+        Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'rev-parse' }
+        dot-publish-repo -public 6>$null
+        ($log[3..4] -join '|') | Should -BeExactly 'git commit -m Initial commit.|git add LICENSE'
+    }
+
+    It 'does not add a LICENSE when private' {
+        dot-publish-repo 6>$null
+        "$work\LICENSE" | Should -Not -Exist
     }
 
     It 'copies the licence template from the folder profile.ps1 was loaded from when public and there is no LICENSE' {
@@ -473,22 +535,22 @@ Describe 'dot-publish-repo' {
         "$work\LICENSE" | Should -Not -Exist
     }
 
-    It "runs no git or gh command when the licence template can't be read" {
+    It "does not stage, commit or create the repo when the licence template can't be read" {
         $copy = Copy-Profile
         Remove-Item "$copy\templates\public\LICENSE"
         . "$copy\profile.ps1"
         try { dot-publish-repo -public 6>$null } catch { Write-Verbose "dot-publish-repo stopped: $_" }
-        $log.Count | Should -Be 0
+        ($log -join '|') | Should -BeExactly 'git init|git rev-parse --verify --quiet HEAD'
     }
 
-    It 'runs git add LICENSE first when public and there is no LICENSE' {
+    It 'runs git add LICENSE after the commit check when public and there is no LICENSE' {
         dot-publish-repo -public 6>$null
-        $log[0] | Should -BeExactly 'git add LICENSE'
+        ($log[1..2] -join '|') | Should -BeExactly 'git rev-parse --verify --quiet HEAD|git add LICENSE'
     }
 
     It 'runs git commit -m "Add MIT licence" -- LICENSE after staging' {
         dot-publish-repo -public 6>$null
-        ($log[0..1] -join '|') | Should -BeExactly 'git add LICENSE|git commit -m Add MIT licence -- LICENSE'
+        ($log[2..3] -join '|') | Should -BeExactly 'git add LICENSE|git commit -m Add MIT licence -- LICENSE'
     }
 
     It 'passes Add MIT licence to git commit as one argument' {
@@ -499,7 +561,7 @@ Describe 'dot-publish-repo' {
     It 'prints Git commit failed. Aborting. when git commit fails' {
         Mock git { $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'commit' }
         $output = dot-publish-repo -public 6>&1 | ForEach-Object { "$_" }
-        $output[2] | Should -BeExactly 'Git commit failed. Aborting.'
+        $output[3] | Should -BeExactly 'Git commit failed. Aborting.'
     }
 
     It 'does not create the repo when git commit fails' {
@@ -510,7 +572,7 @@ Describe 'dot-publish-repo' {
 
     It 'creates a public repo with -public after committing the licence' {
         dot-publish-repo -public 6>$null
-        ($log[1..2] -join '|') | Should -BeExactly 'git commit -m Add MIT licence -- LICENSE|gh repo create work --source=. --public --push'
+        ($log[3..4] -join '|') | Should -BeExactly 'git commit -m Add MIT licence -- LICENSE|gh repo create work --source=. --public --push'
     }
 
     It 'creates a public repo with -public in any letter case, such as -<Spelling>' -ForEach @(
@@ -529,26 +591,32 @@ Describe 'dot-publish-repo' {
         Get-Content "$work\LICENSE" | Should -BeExactly 'my own licence'
     }
 
-    It 'only creates the public repo when a LICENSE already exists' {
+    It 'only runs git init, the commit check and gh repo create when public and a LICENSE already exists' {
         Set-Content LICENSE 'my own licence'
         dot-publish-repo -public 6>$null
-        ($log -join '|') | Should -BeExactly 'gh repo create work --source=. --public --push'
+        ($log -join '|') | Should -BeExactly 'git init|git rev-parse --verify --quiet HEAD|gh repo create work --source=. --public --push'
     }
 
-    It 'prints the private message by default' {
+    It 'prints the git init and private messages by default' {
         $output = dot-publish-repo 6>&1 | ForEach-Object { "$_" }
-        $output | Should -BeExactly "-> Creating private GitHub repo 'work' and pushing to it..."
+        ($output -join "`n") | Should -BeExactly ('-> Running git init...', "-> Creating private GitHub repo 'work' and pushing to it..." -join "`n")
     }
 
-    It 'prints the licence, commit and public messages in order when public and there is no LICENSE' {
+    It 'prints the git init, initial commit and private messages in order when the repo has no commits' {
+        Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'rev-parse' }
+        $output = dot-publish-repo 6>&1 | ForEach-Object { "$_" }
+        ($output -join "`n") | Should -BeExactly ('-> Running git init...', '-> Making the initial commit...', "-> Creating private GitHub repo 'work' and pushing to it..." -join "`n")
+    }
+
+    It 'prints the git init, licence, commit and public messages in order when public and there is no LICENSE' {
         $output = dot-publish-repo -public 6>&1 | ForEach-Object { "$_" }
-        ($output -join "`n") | Should -BeExactly ('-> Adding the MIT licence...', '-> Committing the licence...', "-> Creating public GitHub repo 'work' and pushing to it..." -join "`n")
+        ($output -join "`n") | Should -BeExactly ('-> Running git init...', '-> Adding the MIT licence...', '-> Committing the licence...', "-> Creating public GitHub repo 'work' and pushing to it..." -join "`n")
     }
 
-    It 'prints only the public message when a LICENSE already exists' {
+    It 'prints the git init and public messages when a LICENSE already exists' {
         Set-Content LICENSE 'my own licence'
         $output = dot-publish-repo -public 6>&1 | ForEach-Object { "$_" }
-        $output | Should -BeExactly "-> Creating public GitHub repo 'work' and pushing to it..."
+        ($output -join "`n") | Should -BeExactly ('-> Running git init...', "-> Creating public GitHub repo 'work' and pushing to it..." -join "`n")
     }
 }
 

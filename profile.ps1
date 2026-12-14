@@ -47,12 +47,15 @@ function dot-new-python {
 
     $template = "$PSScriptRoot\templates\python"
 
-    Write-Host "-> Running uv init $Name (creates the folder and a git repo)..." -ForegroundColor Cyan
+    Write-Host "-> Running uv init $Name..." -ForegroundColor Cyan
     uv init $Name
     if ($LASTEXITCODE -ne 0) { return }
 
     Write-Host "-> Moving into $Name..." -ForegroundColor Cyan
     Set-Location $Name
+
+    Write-Host "-> Running git init..." -ForegroundColor Cyan
+    git init
 
     Write-Host "-> Copying template files..." -ForegroundColor Cyan
     Get-ChildItem "$PSScriptRoot\templates\common\files" -Force | Copy-Item -Destination . -Recurse -Force
@@ -92,6 +95,17 @@ function dot-publish-repo {
 
     $name = Split-Path -Leaf (Get-Location)
     $visibility = if ($Public) { 'public' } else { 'private' }
+
+    Write-Host "-> Running git init..." -ForegroundColor Cyan
+    git init
+
+    git rev-parse --verify --quiet HEAD | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "-> Making the initial commit..." -ForegroundColor Cyan
+        git add .
+        git commit -m "Initial commit."
+        if ($LASTEXITCODE -ne 0) { Write-Host "Git commit failed. Aborting." -ForegroundColor Red; return }
+    }
 
     if ($Public -and -not (Test-Path LICENSE)) {
         Write-Host "-> Adding the MIT licence..." -ForegroundColor Cyan

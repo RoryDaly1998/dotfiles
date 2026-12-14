@@ -62,6 +62,7 @@ This repo holds my own setup. In your fork, change these to suit you:
 Read these before you run the commands:
 
 - **`dot-commit` doesn't ask first.** It stages every change in the folder (`git add .`), new files included, then commits and pushes straight away.
+- **`dot-publish-repo` doesn't ask first.** In a repo with no commits yet, it stages every file in the folder (`git add .`) and commits it, then pushes it to GitHub straight away, publicly with `-public`.
 - **`dot-setup-computer` runs installers from the internet.** Homebrew, Rust, Claude Code and uv are installed with their official one-line scripts (`curl ... | sh` on macOS and Linux, `irm ... | iex` on Windows).
 - **`dot-setup-computer` uses `sudo` on Arch Linux** to start Docker and Postgres, set up the Postgres database folder and add you to the `docker` group.
 - **`dot-setup-computer` replaces your VS Code settings** with `vscode/settings.json`.
@@ -72,9 +73,9 @@ Read these before you run the commands:
 |---|---|
 | `dot-commit "message"` | `git pull`, `git add .`, `git commit`, `git push` |
 | `dot-venv` | Creates `.venv`, upgrades pip, installs `requirements.txt` if there is one, activates it |
-| `dot-new-python <name>` | `uv init <name>` (creates the folder and a git repo), moves into it, copies in `templates/common` and `templates/python`, adds ruff, ty, pytest and pytest-mock as dev dependencies |
+| `dot-new-python <name>` | `uv init <name>`, moves into the new folder, runs `git init`, copies in `templates/common` and `templates/python`, adds ruff, ty, pytest and pytest-mock as dev dependencies |
 | `dot-new-shell <name>` | Creates the folder, runs `git init`, moves into it and copies in `templates/common` and `templates/shell` |
-| `dot-publish-repo [-public]` | Creates a GitHub repo named after the current folder (private unless `-public`), adds it as `origin` and pushes. With `-public`, if the project has no `LICENSE`, it first copies in the MIT licence from `templates/public/LICENSE` with the current year filled in, and commits it |
+| `dot-publish-repo [-public]` | Runs `git init`, and if the repo has no commits yet, stages everything and commits it as `Initial commit.`. With `-public`, if the project has no `LICENSE`, it then copies in the MIT licence from `templates/public/LICENSE` with the current year filled in, and commits it. Finally it creates a GitHub repo named after the current folder (private unless `-public`), adds it as `origin` and pushes |
 | `dot-python-check` | Runs pytest, ty and ruff in the current project |
 | `dot-setup-computer` | Installs the dev apps listed in `apps/brew.txt` (macOS), `apps/yay.txt` (Arch Linux) or `apps/winget.txt` (Windows) and the VS Code extensions listed in `vscode/extensions.txt`, copies `vscode/settings.json` into VS Code (replacing any settings already there, so run it once on a new computer), and makes `main` the default branch name for new git repos |
 | `dot-upgrade-apps` | Upgrades everything winget/brew/yay installed, plus Claude Code, uv, Rust, uv's Python and VS Code extensions |

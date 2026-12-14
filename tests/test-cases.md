@@ -74,8 +74,9 @@ if (macOS, Linux) {
 ## dot-new-python
 
 - runs `uv init <name>`
-- does not move, copy or install anything when `uv init` fails
+- does not move, run `git init`, copy or install anything when `uv init` fails
 - moves into the new `<name>` folder
+- runs `git init` inside the new folder
 - copies every file in `templates/common/files`, including hidden files such as `.gitignore` and `.gitattributes`
 - copies every file in `templates/python/files`, including hidden files and nested folders such as `.vscode/settings.json`, `.claude/` and `tests/test_main.py`
 - lets a python template file replace a common template file with the same name
@@ -100,7 +101,7 @@ if (macOS, Linux) {
 - runs no command when no name is given
 - returns 1 when `uv init` fails
 - reads the templates from `~/dotfiles`
-- creates the project in zsh: runs `uv init`, copies both templates and runs `uv add`
+- creates the project in zsh: runs `uv init`, `git init`, copies both templates and runs `uv add`
 
 }
 
@@ -141,23 +142,30 @@ if (macOS, Linux) {
 - passes a folder name containing spaces as one argument
 - creates a private repo by default: `gh repo create <name> --source=. --private --push`
 - creates a private repo when given any other argument
+- runs `git init` first, in the current folder
+- checks for an existing commit with `git rev-parse --verify --quiet HEAD` after `git init`
+- does not make an initial commit when the repo already has commits
+- runs `git add .` then `git commit -m "Initial commit."` when the repo has no commits, passing the message as one argument
+- prints `Git commit failed. Aborting.` when the initial commit fails
+- does not add a licence or create the repo when the initial commit fails
+- makes the initial commit before adding the licence when public, there is no `LICENSE` and the repo has no commits
 - does not add a `LICENSE` when private
-- runs no git command when private
 - replaces `[year]` with the current year and keeps the rest of the template unchanged
 - leaves no `[year]` placeholder in the copied licence
 - copies the repo's own MIT licence apart from the copyright line
 - does not create a `LICENSE` when the licence template can't be read
-- runs no git or gh command when the licence template can't be read
-- runs `git add LICENSE` first when public and there is no `LICENSE`
+- does not stage, commit or create the repo when the licence template can't be read
+- runs `git add LICENSE` after the commit check when public and there is no `LICENSE`
 - runs `git commit -m "Add MIT licence" -- LICENSE` after staging, passing the message as one argument
 - prints `Git commit failed. Aborting.` when `git commit` fails
 - does not create the repo when `git commit` fails
 - creates a public repo with `-public` after committing the licence: `gh repo create <name> --source=. --public --push`
 - leaves an existing `LICENSE` unchanged when public
-- only creates the public repo when a `LICENSE` already exists: no git command
-- prints `-> Creating private GitHub repo '<name>' and pushing to it...` by default
-- prints `-> Adding the MIT licence...`, `-> Committing the licence...` and `-> Creating public GitHub repo '<name>' and pushing to it...` in order when public and there is no `LICENSE`
-- prints only `-> Creating public GitHub repo '<name>' and pushing to it...` when public and a `LICENSE` already exists
+- only runs `git init`, the commit check and `gh repo create` when public and a `LICENSE` already exists
+- prints `-> Running git init...` and `-> Creating private GitHub repo '<name>' and pushing to it...` by default
+- prints `-> Running git init...`, `-> Making the initial commit...` and `-> Creating private GitHub repo '<name>' and pushing to it...` in order when the repo has no commits
+- prints `-> Running git init...`, `-> Adding the MIT licence...`, `-> Committing the licence...` and `-> Creating public GitHub repo '<name>' and pushing to it...` in order when public and there is no `LICENSE`
+- prints `-> Running git init...` and `-> Creating public GitHub repo '<name>' and pushing to it...` when public and a `LICENSE` already exists
 
 if (Windows) {
 
@@ -172,7 +180,9 @@ if (macOS, Linux) {
 - copies the licence template from `~/dotfiles` when public and there is no `LICENSE`
 - returns 1 when the licence template can't be read
 - returns 1 when `git commit` fails
-- creates a private repo by default in zsh
+- returns 1 when the initial commit fails
+- runs `git init`, checks for a commit and creates a private repo by default in zsh
+- makes the initial commit when the repo has no commits in zsh
 - commits the licence and creates a public repo with `-public` in zsh
 - copies the licence template and fills in the current year with `-public` in zsh
 
