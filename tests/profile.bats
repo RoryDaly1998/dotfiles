@@ -492,6 +492,7 @@ setup() {
 }
 
 @test "dot-publish-repo: names the repo after the current folder" {
+  git() { :; }
   gh() { echo "$3" >> "$calls"; }
   dot-publish-repo
   run cat "$calls"
@@ -499,6 +500,7 @@ setup() {
 }
 
 @test "dot-publish-repo: passes a folder name containing spaces as one argument" {
+  git() { :; }
   gh() { echo "$3" >> "$calls"; }
   mkdir "my repo"
   cd "my repo"
@@ -508,12 +510,14 @@ setup() {
 }
 
 @test "dot-publish-repo: creates a private repo by default" {
+  git() { :; }
   dot-publish-repo
   run cat "$calls"
   [ "$output" = "gh repo create work --source=. --private --push" ]
 }
 
 @test "dot-publish-repo: creates a private repo when given any other argument" {
+  git() { :; }
   dot-publish-repo -private
   run cat "$calls"
   [ "$output" = "gh repo create work --source=. --private --push" ]
