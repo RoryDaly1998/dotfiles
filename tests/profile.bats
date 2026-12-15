@@ -1317,16 +1317,14 @@ setup() {
   uname() { echo Darwin; }
   : > "$HOME/dotfiles/vscode/extensions.txt"
   run dot-setup-vscode
-  run grep -c "^code --install-extension " "$calls"
-  [ "$output" = "0" ]
+  [ ! -e "$calls" ]
 }
 
 @test "dot-setup-vscode: runs no code --install-extension when vscode/extensions.txt is empty on Linux" {
   uname() { echo Linux; }
   : > "$HOME/dotfiles/vscode/extensions.txt"
   run dot-setup-vscode
-  run grep -c "^code --install-extension " "$calls"
-  [ "$output" = "0" ]
+  [ ! -e "$calls" ]
 }
 
 @test "dot-setup-vscode: installs the last VS Code extension when vscode/extensions.txt doesn't end with a newline on macOS" {
