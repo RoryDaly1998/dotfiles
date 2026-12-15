@@ -10,6 +10,7 @@ dot-new-shell <name>   New shell project with git and the shell template
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
 dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
+dot-setup-vscode       Install VS Code extensions and replace VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
 dot-view               Open this dotfiles repo in VS Code
 dot-help               Show this list'
@@ -58,6 +59,9 @@ setup() {
   rustup() { echo "rustup $*" >> "$calls"; }
   claude() { echo "claude $*" >> "$calls"; }
   python3() { echo "python3 $*" >> "$calls"; make_fake_venv; }
+  case "$BATS_TEST_DESCRIPTION" in
+    "dot-setup-computer: "*) dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; } ;;
+  esac
 }
 
 @test "profile.sh: loads in zsh without errors" {
@@ -1189,300 +1193,18 @@ setup() {
   [ "$output" = "1" ]
 }
 
-@test "dot-setup-computer: installs every VS Code extension in ~/dotfiles/vscode/extensions.txt with code --install-extension, in order on macOS" {
+@test "dot-setup-computer: runs dot-setup-vscode just before the git default branch step on macOS" {
   uname() { echo Darwin; }
   run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
+  run grep -B1 -Fx "git config --global init.defaultBranch main" "$calls"
+  [ "$output" = "$(printf '%s\n' "dot-setup-vscode" "git config --global init.defaultBranch main")" ]
 }
 
-@test "dot-setup-computer: installs every VS Code extension in ~/dotfiles/vscode/extensions.txt with code --install-extension, in order on Linux" {
+@test "dot-setup-computer: runs dot-setup-vscode just before the git default branch step on Linux" {
   uname() { echo Linux; }
   run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
-}
-
-@test "dot-setup-computer: installs the only VS Code extension when vscode/extensions.txt has one line on macOS" {
-  uname() { echo Darwin; }
-  echo ms-python.python > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "code --install-extension ms-python.python" ]
-}
-
-@test "dot-setup-computer: installs the only VS Code extension when vscode/extensions.txt has one line on Linux" {
-  uname() { echo Linux; }
-  echo ms-python.python > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "code --install-extension ms-python.python" ]
-}
-
-@test "dot-setup-computer: runs no code --install-extension when vscode/extensions.txt is empty on macOS" {
-  uname() { echo Darwin; }
-  : > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep -c "^code --install-extension " "$calls"
-  [ "$output" = "0" ]
-}
-
-@test "dot-setup-computer: runs no code --install-extension when vscode/extensions.txt is empty on Linux" {
-  uname() { echo Linux; }
-  : > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep -c "^code --install-extension " "$calls"
-  [ "$output" = "0" ]
-}
-
-@test "dot-setup-computer: installs the last VS Code extension when vscode/extensions.txt doesn't end with a newline on macOS" {
-  uname() { echo Darwin; }
-  printf 'ms-python.python\ngolang.go' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
-}
-
-@test "dot-setup-computer: installs the last VS Code extension when vscode/extensions.txt doesn't end with a newline on Linux" {
-  uname() { echo Linux; }
-  printf 'ms-python.python\ngolang.go' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
-}
-
-@test "dot-setup-computer: trims spaces and tabs before and after each VS Code extension in vscode/extensions.txt on macOS" {
-  uname() { echo Darwin; }
-  printf ' \tms-python.python\t \n  golang.go  \n' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
-}
-
-@test "dot-setup-computer: trims spaces and tabs before and after each VS Code extension in vscode/extensions.txt on Linux" {
-  uname() { echo Linux; }
-  printf ' \tms-python.python\t \n  golang.go  \n' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
-}
-
-@test "dot-setup-computer: installs just the two VS Code extensions when a blank line separates them in vscode/extensions.txt on macOS" {
-  uname() { echo Darwin; }
-  printf 'ms-python.python\n\ngolang.go\n' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
-}
-
-@test "dot-setup-computer: installs just the two VS Code extensions when a blank line separates them in vscode/extensions.txt on Linux" {
-  uname() { echo Linux; }
-  printf 'ms-python.python\n\ngolang.go\n' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
-}
-
-@test "dot-setup-computer: installs just the two VS Code extensions when a line of only spaces and tabs separates them in vscode/extensions.txt on macOS" {
-  uname() { echo Darwin; }
-  printf 'ms-python.python\n \t \ngolang.go\n' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
-}
-
-@test "dot-setup-computer: installs just the two VS Code extensions when a line of only spaces and tabs separates them in vscode/extensions.txt on Linux" {
-  uname() { echo Linux; }
-  printf 'ms-python.python\n \t \ngolang.go\n' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
-}
-
-@test "dot-setup-computer: prints no Installing message for blank and whitespace-only lines in vscode/extensions.txt on macOS" {
-  uname() { echo Darwin; }
-  printf 'ms-python.python\n\n \t \ngolang.go\n' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep -c "^-> Installing VS Code extension [[:space:]]*\.\.\.$" <<< "$output"
-  [ "$output" = "0" ]
-}
-
-@test "dot-setup-computer: prints no Installing message for blank and whitespace-only lines in vscode/extensions.txt on Linux" {
-  uname() { echo Linux; }
-  printf 'ms-python.python\n\n \t \ngolang.go\n' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep -c "^-> Installing VS Code extension [[:space:]]*\.\.\.$" <<< "$output"
-  [ "$output" = "0" ]
-}
-
-@test "dot-setup-computer: prints the trimmed VS Code extension name in the Installing message on macOS" {
-  uname() { echo Darwin; }
-  printf ' \tms-python.python\t \n' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^-> Installing VS Code extension " <<< "$output"
-  [ "$output" = "-> Installing VS Code extension ms-python.python..." ]
-}
-
-@test "dot-setup-computer: prints the trimmed VS Code extension name in the Installing message on Linux" {
-  uname() { echo Linux; }
-  printf ' \tms-python.python\t \n' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^-> Installing VS Code extension " <<< "$output"
-  [ "$output" = "-> Installing VS Code extension ms-python.python..." ]
-}
-
-@test "dot-setup-computer: installs every VS Code extension when code reads from stdin on macOS" {
-  uname() { echo Darwin; }
-  code() { echo "code $*" >> "$calls"; cat > /dev/null; }
-  run dot-setup-computer < /dev/null
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
-}
-
-@test "dot-setup-computer: installs every VS Code extension when code reads from stdin on Linux" {
-  uname() { echo Linux; }
-  code() { echo "code $*" >> "$calls"; cat > /dev/null; }
-  run dot-setup-computer < /dev/null
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
-}
-
-@test "dot-setup-computer: keeps installing the remaining extensions when one fails on macOS" {
-  uname() { echo Darwin; }
-  code() { echo "code $*" >> "$calls"; [ "$2" != anthropic.claude-code ]; }
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
-}
-
-@test "dot-setup-computer: keeps installing the remaining extensions when one fails on Linux" {
-  uname() { echo Linux; }
-  code() { echo "code $*" >> "$calls"; [ "$2" != anthropic.claude-code ]; }
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
-}
-
-@test "dot-setup-computer: installs the clean VS Code extension names when vscode/extensions.txt has Windows line endings on macOS" {
-  uname() { echo Darwin; }
-  printf 'ms-python.python\r\ngolang.go\r\n' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
-}
-
-@test "dot-setup-computer: installs the clean VS Code extension names when vscode/extensions.txt has Windows line endings on Linux" {
-  uname() { echo Linux; }
-  printf 'ms-python.python\r\ngolang.go\r\n' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
-}
-
-@test "dot-setup-computer: installs the clean last VS Code extension when vscode/extensions.txt has Windows line endings and doesn't end with a newline on macOS" {
-  uname() { echo Darwin; }
-  printf 'ms-python.python\r\ngolang.go' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
-}
-
-@test "dot-setup-computer: installs the clean last VS Code extension when vscode/extensions.txt has Windows line endings and doesn't end with a newline on Linux" {
-  uname() { echo Linux; }
-  printf 'ms-python.python\r\ngolang.go' > "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
-}
-
-@test "dot-setup-computer: shows the shell's normal file not found error when vscode/extensions.txt is missing on macOS" {
-  uname() { echo Darwin; }
-  rm "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep -c "vscode/extensions.txt: No such file or directory$" <<< "$output"
-  [ "$output" = "1" ]
-}
-
-@test "dot-setup-computer: shows the shell's normal file not found error when vscode/extensions.txt is missing on Linux" {
-  uname() { echo Linux; }
-  rm "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep -c "vscode/extensions.txt: No such file or directory$" <<< "$output"
-  [ "$output" = "1" ]
-}
-
-@test "dot-setup-computer: carries on with the rest of setup when vscode/extensions.txt is missing on macOS" {
-  uname() { echo Darwin; }
-  rm "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep -cFx "git config --global init.defaultBranch main" "$calls"
-  [ "$output" = "1" ]
-}
-
-@test "dot-setup-computer: carries on with the rest of setup when vscode/extensions.txt is missing on Linux" {
-  uname() { echo Linux; }
-  rm "$HOME/dotfiles/vscode/extensions.txt"
-  run dot-setup-computer
-  run grep -cFx "git config --global init.defaultBranch main" "$calls"
-  [ "$output" = "1" ]
-}
-
-@test "dot-setup-computer: copies the VS Code settings to ~/Library/Application Support/Code/User/settings.json on macOS" {
-  uname() { echo Darwin; }
-  run dot-setup-computer
-  run cmp "$HOME/dotfiles/vscode/settings.json" "$HOME/Library/Application Support/Code/User/settings.json"
-  [ "$status" -eq 0 ]
-}
-
-@test "dot-setup-computer: copies the VS Code settings to ~/.config/Code/User/settings.json on Linux" {
-  uname() { echo Linux; }
-  run dot-setup-computer
-  run cmp "$HOME/dotfiles/vscode/settings.json" "$HOME/.config/Code/User/settings.json"
-  [ "$status" -eq 0 ]
-}
-
-@test "dot-setup-computer: creates the VS Code user settings folder when it doesn't exist on macOS" {
-  uname() { echo Darwin; }
-  run dot-setup-computer
-  [ -d "$HOME/Library/Application Support/Code/User" ]
-}
-
-@test "dot-setup-computer: creates the VS Code user settings folder when it doesn't exist on Linux" {
-  uname() { echo Linux; }
-  run dot-setup-computer
-  [ -d "$HOME/.config/Code/User" ]
-}
-
-@test "dot-setup-computer: copies vscode/settings.json into the VS Code user settings folder on macOS" {
-  uname() { echo Darwin; }
-  echo '{"marker": true}' > "$HOME/dotfiles/vscode/settings.json"
-  run dot-setup-computer
-  [ "$(cat "$HOME/Library/Application Support/Code/User/settings.json")" = '{"marker": true}' ]
-}
-
-@test "dot-setup-computer: copies vscode/settings.json into the VS Code user settings folder on Linux" {
-  uname() { echo Linux; }
-  echo '{"marker": true}' > "$HOME/dotfiles/vscode/settings.json"
-  run dot-setup-computer
-  [ "$(cat "$HOME/.config/Code/User/settings.json")" = '{"marker": true}' ]
-}
-
-@test "dot-setup-computer: replaces an existing VS Code settings.json on macOS" {
-  uname() { echo Darwin; }
-  mkdir -p "$HOME/Library/Application Support/Code/User"
-  echo "old" > "$HOME/Library/Application Support/Code/User/settings.json"
-  run dot-setup-computer
-  run cmp "$HOME/dotfiles/vscode/settings.json" "$HOME/Library/Application Support/Code/User/settings.json"
-  [ "$status" -eq 0 ]
-}
-
-@test "dot-setup-computer: replaces an existing VS Code settings.json on Linux" {
-  uname() { echo Linux; }
-  mkdir -p "$HOME/.config/Code/User"
-  echo "old" > "$HOME/.config/Code/User/settings.json"
-  run dot-setup-computer
-  run cmp "$HOME/dotfiles/vscode/settings.json" "$HOME/.config/Code/User/settings.json"
-  [ "$status" -eq 0 ]
+  run grep -B1 -Fx "git config --global init.defaultBranch main" "$calls"
+  [ "$output" = "$(printf '%s\n' "dot-setup-vscode" "git config --global init.defaultBranch main")" ]
 }
 
 @test "dot-setup-computer: makes main the default branch name with git config --global init.defaultBranch main on macOS" {
@@ -1502,9 +1224,7 @@ setup() {
   run dot-setup-computer
   [ "$output" = "$(
     printf -- '-> Installing %s...\n' "${mac_apps[@]}"
-    printf '%s\n' "-> Putting Postgres on PATH and starting it..." "-> Installing Rust..." "-> Installing Claude Code CLI..." "-> Installing uv..." "-> Installing Python with uv..."
-    printf -- '-> Installing VS Code extension %s...\n' "${extensions[@]}"
-    printf '%s\n' "-> Copying VS Code settings..." "-> Making main the default branch name for new git repos..."
+    printf '%s\n' "-> Putting Postgres on PATH and starting it..." "-> Installing Rust..." "-> Installing Claude Code CLI..." "-> Installing uv..." "-> Installing Python with uv..." "-> Making main the default branch name for new git repos..."
   )" ]
 }
 
@@ -1513,15 +1233,13 @@ setup() {
   run dot-setup-computer
   [ "$output" = "$(
     printf -- '-> Installing %s...\n' "${arch_apps[@]}"
-    printf '%s\n' "-> Starting Docker and letting you use it without sudo..." "-> Setting up and starting Postgres..." "-> Installing the stable Rust toolchain..." "-> Installing Claude Code CLI..." "-> Installing uv..." "-> Installing Python with uv..."
-    printf -- '-> Installing VS Code extension %s...\n' "${extensions[@]}"
-    printf '%s\n' "-> Copying VS Code settings..." "-> Making main the default branch name for new git repos..."
+    printf '%s\n' "-> Starting Docker and letting you use it without sudo..." "-> Setting up and starting Postgres..." "-> Installing the stable Rust toolchain..." "-> Installing Claude Code CLI..." "-> Installing uv..." "-> Installing Python with uv..." "-> Making main the default branch name for new git repos..."
   )" ]
 }
 
 @test "dot-setup-computer: installs every app in apps/brew.txt in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep "^brew install " "$calls"
   [ "$output" = "$(printf 'brew install %s\n' "${mac_apps[@]}")" ]
 }
@@ -1529,7 +1247,7 @@ setup() {
 @test "dot-setup-computer: installs the clean apps from apps/brew.txt with blank lines, spaces, tabs and Windows line endings in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   printf 'git\r\n\r\n \t \r\n \tgh\t \r\nterraform' > "$HOME/dotfiles/apps/brew.txt"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep "^brew install " "$calls"
   [ "$output" = "$(printf '%s\n' "brew install git" "brew install gh" "brew install terraform")" ]
 }
@@ -1537,14 +1255,14 @@ setup() {
 @test "dot-setup-computer: carries on with the rest of setup when apps/brew.txt is missing in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   rm "$HOME/dotfiles/apps/brew.txt"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep -cFx "git config --global init.defaultBranch main" "$calls"
   [ "$output" = "1" ]
 }
 
 @test "dot-setup-computer: installs every package in apps/yay.txt in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep "^yay " "$calls"
   [ "$output" = "$(printf 'yay -S --needed --noconfirm %s\n' "${arch_apps[@]}")" ]
 }
@@ -1552,7 +1270,7 @@ setup() {
 @test "dot-setup-computer: installs the clean packages from apps/yay.txt with blank lines, spaces, tabs and Windows line endings in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   printf 'github-cli\r\n\r\n \t \r\n \tbase-devel\t \r\ndocker' > "$HOME/dotfiles/apps/yay.txt"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep "^yay -S --needed --noconfirm " "$calls"
   [ "$output" = "$(printf '%s\n' "yay -S --needed --noconfirm github-cli" "yay -S --needed --noconfirm base-devel" "yay -S --needed --noconfirm docker")" ]
 }
@@ -1560,55 +1278,369 @@ setup() {
 @test "dot-setup-computer: carries on with the rest of setup when apps/yay.txt is missing in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   rm "$HOME/dotfiles/apps/yay.txt"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep -cFx "git config --global init.defaultBranch main" "$calls"
   [ "$output" = "1" ]
 }
 
-@test "dot-setup-computer: installs every VS Code extension in vscode/extensions.txt in zsh on macOS" {
-  command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+@test "dot-setup-vscode: installs every VS Code extension in ~/dotfiles/vscode/extensions.txt with code --install-extension, in order on macOS" {
+  uname() { echo Darwin; }
+  run dot-setup-vscode
   run grep "^code --install-extension " "$calls"
   [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
 }
 
-@test "dot-setup-computer: installs the clean VS Code extensions from vscode/extensions.txt with blank lines, spaces, tabs and Windows line endings in zsh on macOS" {
-  command -v zsh > /dev/null || skip "zsh is not installed"
-  printf 'ms-python.python\r\n\r\n \t \r\n \tgolang.go\t \r\nanthropic.claude-code' > "$HOME/dotfiles/vscode/extensions.txt"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
-  run grep "^code --install-extension " "$calls"
-  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go" "code --install-extension anthropic.claude-code")" ]
-}
-
-@test "dot-setup-computer: carries on with the rest of setup when vscode/extensions.txt is missing in zsh on macOS" {
-  command -v zsh > /dev/null || skip "zsh is not installed"
-  rm "$HOME/dotfiles/vscode/extensions.txt"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
-  run grep -cFx "git config --global init.defaultBranch main" "$calls"
-  [ "$output" = "1" ]
-}
-
-@test "dot-setup-computer: installs every VS Code extension in vscode/extensions.txt in zsh on Linux" {
-  command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+@test "dot-setup-vscode: installs every VS Code extension in ~/dotfiles/vscode/extensions.txt with code --install-extension, in order on Linux" {
+  uname() { echo Linux; }
+  run dot-setup-vscode
   run grep "^code --install-extension " "$calls"
   [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
 }
 
-@test "dot-setup-computer: installs the clean VS Code extensions from vscode/extensions.txt with blank lines, spaces, tabs and Windows line endings in zsh on Linux" {
+@test "dot-setup-vscode: installs the only VS Code extension when vscode/extensions.txt has one line on macOS" {
+  uname() { echo Darwin; }
+  echo ms-python.python > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "code --install-extension ms-python.python" ]
+}
+
+@test "dot-setup-vscode: installs the only VS Code extension when vscode/extensions.txt has one line on Linux" {
+  uname() { echo Linux; }
+  echo ms-python.python > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "code --install-extension ms-python.python" ]
+}
+
+@test "dot-setup-vscode: runs no code --install-extension when vscode/extensions.txt is empty on macOS" {
+  uname() { echo Darwin; }
+  : > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep -c "^code --install-extension " "$calls"
+  [ "$output" = "0" ]
+}
+
+@test "dot-setup-vscode: runs no code --install-extension when vscode/extensions.txt is empty on Linux" {
+  uname() { echo Linux; }
+  : > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep -c "^code --install-extension " "$calls"
+  [ "$output" = "0" ]
+}
+
+@test "dot-setup-vscode: installs the last VS Code extension when vscode/extensions.txt doesn't end with a newline on macOS" {
+  uname() { echo Darwin; }
+  printf 'ms-python.python\ngolang.go' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-vscode: installs the last VS Code extension when vscode/extensions.txt doesn't end with a newline on Linux" {
+  uname() { echo Linux; }
+  printf 'ms-python.python\ngolang.go' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-vscode: trims spaces and tabs before and after each VS Code extension in vscode/extensions.txt on macOS" {
+  uname() { echo Darwin; }
+  printf ' \tms-python.python\t \n  golang.go  \n' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-vscode: trims spaces and tabs before and after each VS Code extension in vscode/extensions.txt on Linux" {
+  uname() { echo Linux; }
+  printf ' \tms-python.python\t \n  golang.go  \n' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-vscode: installs just the two VS Code extensions when a blank line separates them in vscode/extensions.txt on macOS" {
+  uname() { echo Darwin; }
+  printf 'ms-python.python\n\ngolang.go\n' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-vscode: installs just the two VS Code extensions when a blank line separates them in vscode/extensions.txt on Linux" {
+  uname() { echo Linux; }
+  printf 'ms-python.python\n\ngolang.go\n' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-vscode: installs just the two VS Code extensions when a line of only spaces and tabs separates them in vscode/extensions.txt on macOS" {
+  uname() { echo Darwin; }
+  printf 'ms-python.python\n \t \ngolang.go\n' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-vscode: installs just the two VS Code extensions when a line of only spaces and tabs separates them in vscode/extensions.txt on Linux" {
+  uname() { echo Linux; }
+  printf 'ms-python.python\n \t \ngolang.go\n' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-vscode: prints no Installing message for blank and whitespace-only lines in vscode/extensions.txt on macOS" {
+  uname() { echo Darwin; }
+  printf 'ms-python.python\n\n \t \ngolang.go\n' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep -c "^-> Installing VS Code extension [[:space:]]*\.\.\.$" <<< "$output"
+  [ "$output" = "0" ]
+}
+
+@test "dot-setup-vscode: prints no Installing message for blank and whitespace-only lines in vscode/extensions.txt on Linux" {
+  uname() { echo Linux; }
+  printf 'ms-python.python\n\n \t \ngolang.go\n' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep -c "^-> Installing VS Code extension [[:space:]]*\.\.\.$" <<< "$output"
+  [ "$output" = "0" ]
+}
+
+@test "dot-setup-vscode: prints the trimmed VS Code extension name in the Installing message on macOS" {
+  uname() { echo Darwin; }
+  printf ' \tms-python.python\t \n' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^-> Installing VS Code extension " <<< "$output"
+  [ "$output" = "-> Installing VS Code extension ms-python.python..." ]
+}
+
+@test "dot-setup-vscode: prints the trimmed VS Code extension name in the Installing message on Linux" {
+  uname() { echo Linux; }
+  printf ' \tms-python.python\t \n' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^-> Installing VS Code extension " <<< "$output"
+  [ "$output" = "-> Installing VS Code extension ms-python.python..." ]
+}
+
+@test "dot-setup-vscode: installs every VS Code extension when code reads from stdin on macOS" {
+  uname() { echo Darwin; }
+  code() { echo "code $*" >> "$calls"; cat > /dev/null; }
+  run dot-setup-vscode < /dev/null
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
+}
+
+@test "dot-setup-vscode: installs every VS Code extension when code reads from stdin on Linux" {
+  uname() { echo Linux; }
+  code() { echo "code $*" >> "$calls"; cat > /dev/null; }
+  run dot-setup-vscode < /dev/null
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
+}
+
+@test "dot-setup-vscode: keeps installing the remaining extensions when one fails on macOS" {
+  uname() { echo Darwin; }
+  code() { echo "code $*" >> "$calls"; [ "$2" != anthropic.claude-code ]; }
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
+}
+
+@test "dot-setup-vscode: keeps installing the remaining extensions when one fails on Linux" {
+  uname() { echo Linux; }
+  code() { echo "code $*" >> "$calls"; [ "$2" != anthropic.claude-code ]; }
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
+}
+
+@test "dot-setup-vscode: installs the clean VS Code extension names when vscode/extensions.txt has Windows line endings on macOS" {
+  uname() { echo Darwin; }
+  printf 'ms-python.python\r\ngolang.go\r\n' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-vscode: installs the clean VS Code extension names when vscode/extensions.txt has Windows line endings on Linux" {
+  uname() { echo Linux; }
+  printf 'ms-python.python\r\ngolang.go\r\n' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-vscode: installs the clean last VS Code extension when vscode/extensions.txt has Windows line endings and doesn't end with a newline on macOS" {
+  uname() { echo Darwin; }
+  printf 'ms-python.python\r\ngolang.go' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-vscode: installs the clean last VS Code extension when vscode/extensions.txt has Windows line endings and doesn't end with a newline on Linux" {
+  uname() { echo Linux; }
+  printf 'ms-python.python\r\ngolang.go' > "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go")" ]
+}
+
+@test "dot-setup-vscode: shows the shell's normal file not found error when vscode/extensions.txt is missing on macOS" {
+  uname() { echo Darwin; }
+  rm "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep -c "vscode/extensions.txt: No such file or directory$" <<< "$output"
+  [ "$output" = "1" ]
+}
+
+@test "dot-setup-vscode: shows the shell's normal file not found error when vscode/extensions.txt is missing on Linux" {
+  uname() { echo Linux; }
+  rm "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run grep -c "vscode/extensions.txt: No such file or directory$" <<< "$output"
+  [ "$output" = "1" ]
+}
+
+@test "dot-setup-vscode: still copies the VS Code settings when vscode/extensions.txt is missing on macOS" {
+  uname() { echo Darwin; }
+  rm "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run cmp "$HOME/dotfiles/vscode/settings.json" "$HOME/Library/Application Support/Code/User/settings.json"
+  [ "$status" -eq 0 ]
+}
+
+@test "dot-setup-vscode: still copies the VS Code settings when vscode/extensions.txt is missing on Linux" {
+  uname() { echo Linux; }
+  rm "$HOME/dotfiles/vscode/extensions.txt"
+  run dot-setup-vscode
+  run cmp "$HOME/dotfiles/vscode/settings.json" "$HOME/.config/Code/User/settings.json"
+  [ "$status" -eq 0 ]
+}
+
+@test "dot-setup-vscode: copies the VS Code settings to ~/Library/Application Support/Code/User/settings.json on macOS" {
+  uname() { echo Darwin; }
+  run dot-setup-vscode
+  run cmp "$HOME/dotfiles/vscode/settings.json" "$HOME/Library/Application Support/Code/User/settings.json"
+  [ "$status" -eq 0 ]
+}
+
+@test "dot-setup-vscode: copies the VS Code settings to ~/.config/Code/User/settings.json on Linux" {
+  uname() { echo Linux; }
+  run dot-setup-vscode
+  run cmp "$HOME/dotfiles/vscode/settings.json" "$HOME/.config/Code/User/settings.json"
+  [ "$status" -eq 0 ]
+}
+
+@test "dot-setup-vscode: creates the VS Code user settings folder when it doesn't exist on macOS" {
+  uname() { echo Darwin; }
+  run dot-setup-vscode
+  [ -d "$HOME/Library/Application Support/Code/User" ]
+}
+
+@test "dot-setup-vscode: creates the VS Code user settings folder when it doesn't exist on Linux" {
+  uname() { echo Linux; }
+  run dot-setup-vscode
+  [ -d "$HOME/.config/Code/User" ]
+}
+
+@test "dot-setup-vscode: copies vscode/settings.json into the VS Code user settings folder on macOS" {
+  uname() { echo Darwin; }
+  echo '{"marker": true}' > "$HOME/dotfiles/vscode/settings.json"
+  run dot-setup-vscode
+  [ "$(cat "$HOME/Library/Application Support/Code/User/settings.json")" = '{"marker": true}' ]
+}
+
+@test "dot-setup-vscode: copies vscode/settings.json into the VS Code user settings folder on Linux" {
+  uname() { echo Linux; }
+  echo '{"marker": true}' > "$HOME/dotfiles/vscode/settings.json"
+  run dot-setup-vscode
+  [ "$(cat "$HOME/.config/Code/User/settings.json")" = '{"marker": true}' ]
+}
+
+@test "dot-setup-vscode: replaces an existing VS Code settings.json on macOS" {
+  uname() { echo Darwin; }
+  mkdir -p "$HOME/Library/Application Support/Code/User"
+  echo "old" > "$HOME/Library/Application Support/Code/User/settings.json"
+  run dot-setup-vscode
+  run cmp "$HOME/dotfiles/vscode/settings.json" "$HOME/Library/Application Support/Code/User/settings.json"
+  [ "$status" -eq 0 ]
+}
+
+@test "dot-setup-vscode: replaces an existing VS Code settings.json on Linux" {
+  uname() { echo Linux; }
+  mkdir -p "$HOME/.config/Code/User"
+  echo "old" > "$HOME/.config/Code/User/settings.json"
+  run dot-setup-vscode
+  run cmp "$HOME/dotfiles/vscode/settings.json" "$HOME/.config/Code/User/settings.json"
+  [ "$status" -eq 0 ]
+}
+
+@test "dot-setup-vscode: prints the step messages in order on macOS" {
+  uname() { echo Darwin; }
+  run dot-setup-vscode
+  [ "$output" = "$(
+    printf -- '-> Installing VS Code extension %s...\n' "${extensions[@]}"
+    echo "-> Copying VS Code settings..."
+  )" ]
+}
+
+@test "dot-setup-vscode: prints the step messages in order on Linux" {
+  uname() { echo Linux; }
+  run dot-setup-vscode
+  [ "$output" = "$(
+    printf -- '-> Installing VS Code extension %s...\n' "${extensions[@]}"
+    echo "-> Copying VS Code settings..."
+  )" ]
+}
+
+@test "dot-setup-vscode: installs every VS Code extension in vscode/extensions.txt in zsh on macOS" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; code() { echo "code $*" >> "$calls"; }; dot-setup-vscode' _ "$profile" "$calls"
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
+}
+
+@test "dot-setup-vscode: installs the clean VS Code extensions from vscode/extensions.txt with blank lines, spaces, tabs and Windows line endings in zsh on macOS" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   printf 'ms-python.python\r\n\r\n \t \r\n \tgolang.go\t \r\nanthropic.claude-code' > "$HOME/dotfiles/vscode/extensions.txt"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; code() { echo "code $*" >> "$calls"; }; dot-setup-vscode' _ "$profile" "$calls"
   run grep "^code --install-extension " "$calls"
   [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go" "code --install-extension anthropic.claude-code")" ]
 }
 
-@test "dot-setup-computer: carries on with the rest of setup when vscode/extensions.txt is missing in zsh on Linux" {
+@test "dot-setup-vscode: still copies the VS Code settings when vscode/extensions.txt is missing in zsh on macOS" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   rm "$HOME/dotfiles/vscode/extensions.txt"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
-  run grep -cFx "git config --global init.defaultBranch main" "$calls"
-  [ "$output" = "1" ]
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; code() { echo "code $*" >> "$calls"; }; dot-setup-vscode' _ "$profile" "$calls"
+  run cmp "$HOME/dotfiles/vscode/settings.json" "$HOME/Library/Application Support/Code/User/settings.json"
+  [ "$status" -eq 0 ]
+}
+
+@test "dot-setup-vscode: installs every VS Code extension in vscode/extensions.txt in zsh on Linux" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; code() { echo "code $*" >> "$calls"; }; dot-setup-vscode' _ "$profile" "$calls"
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf 'code --install-extension %s\n' "${extensions[@]}")" ]
+}
+
+@test "dot-setup-vscode: installs the clean VS Code extensions from vscode/extensions.txt with blank lines, spaces, tabs and Windows line endings in zsh on Linux" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  printf 'ms-python.python\r\n\r\n \t \r\n \tgolang.go\t \r\nanthropic.claude-code' > "$HOME/dotfiles/vscode/extensions.txt"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; code() { echo "code $*" >> "$calls"; }; dot-setup-vscode' _ "$profile" "$calls"
+  run grep "^code --install-extension " "$calls"
+  [ "$output" = "$(printf '%s\n' "code --install-extension ms-python.python" "code --install-extension golang.go" "code --install-extension anthropic.claude-code")" ]
+}
+
+@test "dot-setup-vscode: still copies the VS Code settings when vscode/extensions.txt is missing in zsh on Linux" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  rm "$HOME/dotfiles/vscode/extensions.txt"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; code() { echo "code $*" >> "$calls"; }; dot-setup-vscode' _ "$profile" "$calls"
+  run cmp "$HOME/dotfiles/vscode/settings.json" "$HOME/.config/Code/User/settings.json"
+  [ "$status" -eq 0 ]
 }
 
 @test "dot-upgrade-apps: runs brew update first on macOS" {

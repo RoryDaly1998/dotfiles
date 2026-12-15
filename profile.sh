@@ -27,6 +27,7 @@ dot-new-shell <name>   New shell project with git and the shell template
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
 dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
+dot-setup-vscode       Install VS Code extensions and replace VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
 dot-view               Open this dotfiles repo in VS Code
 dot-help               Show this list
@@ -123,7 +124,7 @@ dot-python-check() {
 
 
 dot-setup-computer() {
-  local app extension
+  local app
 
   if [ "$(uname -s)" = "Darwin" ]; then
     if ! command -v brew >/dev/null; then
@@ -176,6 +177,17 @@ dot-setup-computer() {
   echo "-> Installing Python with uv..."
   "$HOME/.local/bin/uv" python install --default
 
+  dot-setup-vscode
+
+  echo "-> Making main the default branch name for new git repos..."
+  git config --global init.defaultBranch main
+}
+
+
+dot-setup-vscode() {
+  local extension
+
+  # Read the same way as the app lists in dot-setup-computer.
   while IFS=$' \t' read -r extension <&3 || [ -n "$extension" ]; do
     [ -n "$extension" ] || continue
     echo "-> Installing VS Code extension $extension..."
@@ -189,9 +201,6 @@ dot-setup-computer() {
   fi
   mkdir -p "$vscode_user"
   cp "$HOME/dotfiles/vscode/settings.json" "$vscode_user/settings.json"
-
-  echo "-> Making main the default branch name for new git repos..."
-  git config --global init.defaultBranch main
 }
 
 

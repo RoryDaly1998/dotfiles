@@ -209,27 +209,11 @@ if (macOS, Linux) {
 
 On Windows these cases run only on GitHub Actions, because the PATH step writes the real user PATH.
 
-The tests write their own short `apps/*.txt` and `vscode/extensions.txt`, so editing the real lists never breaks a test.
+`dot-setup-vscode` is stubbed. The tests write their own short `apps/*.txt`, so editing the real lists never breaks a test.
 
 Each list is read one name per line: blank and whitespace-only lines are skipped, spaces and tabs around a name are trimmed, and Windows (CRLF) line endings are ignored. A missing list file shows the shell's normal file not found error, is skipped, and the rest of setup carries on.
 
-- installs every VS Code extension in `vscode/extensions.txt` with `code --install-extension <id>`, in order
-- installs the only VS Code extension when `vscode/extensions.txt` has one line
-- runs no `code --install-extension` when `vscode/extensions.txt` is empty
-- installs the last VS Code extension when `vscode/extensions.txt` doesn't end with a newline
-- installs the clean VS Code extension names when `vscode/extensions.txt` has Windows line endings
-- installs the clean last VS Code extension when `vscode/extensions.txt` has Windows line endings and doesn't end with a newline
-- trims spaces and tabs before and after each VS Code extension in `vscode/extensions.txt`
-- installs just the two VS Code extensions when a blank line separates them in `vscode/extensions.txt`
-- installs just the two VS Code extensions when a line of only spaces and tabs separates them in `vscode/extensions.txt`
-- prints no `-> Installing` message for blank and whitespace-only lines in `vscode/extensions.txt`
-- prints the trimmed VS Code extension name in the `-> Installing` message
-- shows the shell's normal file not found error when `vscode/extensions.txt` is missing
-- carries on with the rest of setup when `vscode/extensions.txt` is missing
-- keeps installing the remaining extensions when one fails
-- copies `vscode/settings.json` into the VS Code user settings folder
-- creates the VS Code user settings folder when it doesn't exist
-- replaces an existing VS Code `settings.json`
+- runs `dot-setup-vscode` just before the git default branch step
 - makes `main` the default branch name for new git repos with `git config --global init.defaultBranch main`
 - prints the `->` step messages in order
 
@@ -276,7 +260,6 @@ if (Windows) {
 - leaves the rest of the Windows Terminal settings unchanged
 - prints the yellow "Windows Terminal settings not found" message when its settings file doesn't exist
 - does not create a Windows Terminal settings file when it doesn't exist
-- copies the VS Code settings to `%APPDATA%\Code\User\settings.json`
 
 }
 
@@ -307,7 +290,6 @@ The Homebrew installer runs through `/bin/bash -c` and `/opt/homebrew/bin/brew`,
 - runs `brew services start postgresql@18`
 - installs Rust with the rustup installer and `-y`
 - does not run `yay`, `sudo` or `systemctl`
-- copies the VS Code settings to `~/Library/Application Support/Code/User/settings.json`
 - installs every app in `apps/brew.txt` in zsh
 - installs the clean apps from `apps/brew.txt` with blank lines, spaces, tabs and Windows line endings in zsh
 - carries on with the rest of setup when `apps/brew.txt` is missing in zsh
@@ -338,7 +320,6 @@ if (Linux) {
 - enables and starts Postgres with `systemctl enable --now postgresql`
 - runs `rustup default stable`
 - does not run `brew`
-- copies the VS Code settings to `~/.config/Code/User/settings.json`
 - installs every package in `apps/yay.txt` in zsh
 - installs the clean packages from `apps/yay.txt` with blank lines, spaces, tabs and Windows line endings in zsh
 - carries on with the rest of setup when `apps/yay.txt` is missing in zsh
@@ -350,10 +331,58 @@ if (macOS, Linux) {
 - runs the Claude Code installer from `https://claude.ai/install.sh`
 - runs the uv installer from `https://astral.sh/uv/install.sh`
 - runs `uv python install --default` with `~/.local/bin/uv`, so it works before uv is on PATH
+
+}
+
+## dot-setup-vscode
+
+On Windows the tests point `%APPDATA%` at a test folder, so these cases are safe to run on any computer.
+
+The tests write their own short `vscode/extensions.txt`, so editing the real list never breaks a test. The list is read the same way as the app lists in `dot-setup-computer`.
+
+- installs every VS Code extension in `vscode/extensions.txt` with `code --install-extension <id>`, in order
+- installs the only VS Code extension when `vscode/extensions.txt` has one line
+- runs no `code --install-extension` when `vscode/extensions.txt` is empty
+- installs the last VS Code extension when `vscode/extensions.txt` doesn't end with a newline
+- installs the clean VS Code extension names when `vscode/extensions.txt` has Windows line endings
+- installs the clean last VS Code extension when `vscode/extensions.txt` has Windows line endings and doesn't end with a newline
+- trims spaces and tabs before and after each VS Code extension in `vscode/extensions.txt`
+- installs just the two VS Code extensions when a blank line separates them in `vscode/extensions.txt`
+- installs just the two VS Code extensions when a line of only spaces and tabs separates them in `vscode/extensions.txt`
+- prints no `-> Installing` message for blank and whitespace-only lines in `vscode/extensions.txt`
+- prints the trimmed VS Code extension name in the `-> Installing` message
+- shows the shell's normal file not found error when `vscode/extensions.txt` is missing
+- still copies the VS Code settings when `vscode/extensions.txt` is missing
+- keeps installing the remaining extensions when one fails
+- copies `vscode/settings.json` into the VS Code user settings folder
+- creates the VS Code user settings folder when it doesn't exist
+- replaces an existing VS Code `settings.json`
+- prints the `->` step messages in order
+
+if (Windows) {
+
+- copies the VS Code settings to `%APPDATA%\Code\User\settings.json`
+
+}
+
+if (macOS) {
+
+- copies the VS Code settings to `~/Library/Application Support/Code/User/settings.json`
+
+}
+
+if (Linux) {
+
+- copies the VS Code settings to `~/.config/Code/User/settings.json`
+
+}
+
+if (macOS, Linux) {
+
 - installs every VS Code extension when `code` reads from stdin
 - installs every VS Code extension in `vscode/extensions.txt` in zsh
 - installs the clean VS Code extensions from `vscode/extensions.txt` with blank lines, spaces, tabs and Windows line endings in zsh
-- carries on with the rest of setup when `vscode/extensions.txt` is missing in zsh
+- still copies the VS Code settings when `vscode/extensions.txt` is missing in zsh
 
 }
 

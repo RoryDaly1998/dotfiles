@@ -32,6 +32,7 @@ dot-new-shell <name>   New shell project with git and the shell template
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
 dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
+dot-setup-vscode       Install VS Code extensions and replace VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
 dot-view               Open this dotfiles repo in VS Code
 dot-help               Show this list
@@ -202,6 +203,14 @@ function dot-setup-computer {
         Write-Host "-> Windows Terminal settings not found: open Windows Terminal once, then run dot-setup-computer again to make PowerShell 7 the default." -ForegroundColor Yellow
     }
 
+    dot-setup-vscode
+
+    Write-Host "-> Making main the default branch name for new git repos..." -ForegroundColor Cyan
+    git config --global init.defaultBranch main
+}
+
+
+function dot-setup-vscode {
     foreach ($extension in Get-Content "$PSScriptRoot\vscode\extensions.txt") {
         $extension = $extension.Trim(" `t")
         if (-not $extension) { continue }
@@ -212,9 +221,6 @@ function dot-setup-computer {
     Write-Host "-> Copying VS Code settings..." -ForegroundColor Cyan
     New-Item -ItemType Directory -Force "$env:APPDATA\Code\User" | Out-Null
     Copy-Item "$PSScriptRoot\vscode\settings.json" "$env:APPDATA\Code\User\settings.json" -Force
-
-    Write-Host "-> Making main the default branch name for new git repos..." -ForegroundColor Cyan
-    git config --global init.defaultBranch main
 }
 
 

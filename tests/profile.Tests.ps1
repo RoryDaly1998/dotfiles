@@ -153,6 +153,7 @@ dot-new-shell <name>   New shell project with git and the shell template
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
 dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
+dot-setup-vscode       Install VS Code extensions and replace VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
 dot-view               Open this dotfiles repo in VS Code
 dot-help               Show this list
@@ -669,11 +670,6 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
             'PostgreSQL.PostgreSQL.18'
             'Zoom.Zoom.EXE'
         )
-        $script:extensions = @(
-            'anthropic.claude-code'
-            'ms-python.python'
-            'github.vscode-github-actions'
-        )
         $script:hook = '. "$HOME\dotfiles\profile.ps1"'
         $terminalJson = @'
 {
@@ -702,17 +698,14 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         $script:savedUserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
         $script:savedPath = $env:Path
         $script:savedLocalAppData = $env:LOCALAPPDATA
-        $script:savedAppData = $env:APPDATA
         $script:savedProgramFiles = $env:ProgramFiles
 
         $root = (New-Item -ItemType Directory (Join-Path $TestDrive ([guid]::NewGuid()))).FullName
         $env:LOCALAPPDATA = "$root\Local"
-        $env:APPDATA = "$root\Roaming"
         $env:ProgramFiles = "$root\Program Files"
         $script:drawio = "$root\Local\Programs\draw.io"
         $script:postgres = "$root\Program Files\PostgreSQL\18\bin"
         $script:terminalSettings = "$root\Local\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json"
-        $script:vscodeSettings = "$root\Roaming\Code\User\settings.json"
         $pwshProfile = [Environment]::GetFolderPath('MyDocuments') + '\PowerShell\profile.ps1'
         $fakeProfile = "$root\Documents\PowerShell\profile.ps1"
 
@@ -731,20 +724,18 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         Mock Test-Path { Microsoft.PowerShell.Management\Test-Path $fakeProfile } -ParameterFilter { "$Path" -eq $pwshProfile }
         Mock Select-String { Microsoft.PowerShell.Utility\Select-String -Path $fakeProfile -Pattern $Pattern -SimpleMatch -Quiet }
         Mock Add-Content { Microsoft.PowerShell.Management\Add-Content $fakeProfile $Value }
-        Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 0 }
         Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 0 }
 
         $copy = Copy-Profile
         Set-Content "$copy\apps\winget.txt" $script:apps
-        Set-Content "$copy\vscode\extensions.txt" $script:extensions
         . "$copy\profile.ps1"
+        Mock dot-setup-vscode { $log.Add('dot-setup-vscode') }
     }
 
     AfterEach {
         [Environment]::SetEnvironmentVariable('Path', $script:savedUserPath, 'User')
         $env:Path = $script:savedPath
         $env:LOCALAPPDATA = $script:savedLocalAppData
-        $env:APPDATA = $script:savedAppData
         $env:ProgramFiles = $script:savedProgramFiles
     }
 
@@ -976,109 +967,9 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         $script:terminalSettings | Should -Not -Exist
     }
 
-    It 'installs every VS Code extension in vscode\extensions.txt with code --install-extension <id>, in order' {
+    It 'runs dot-setup-vscode just before the git default branch step' {
         dot-setup-computer 6>$null
-        ($log -like 'code *') -join '|' | Should -Be (($script:extensions | ForEach-Object { "code --install-extension $_" }) -join '|')
-    }
-
-    It 'installs the only VS Code extension when vscode\extensions.txt has one line' {
-        Set-Content "$copy\vscode\extensions.txt" 'ms-python.python'
-        dot-setup-computer 6>$null
-        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python'
-    }
-
-    It 'runs no code --install-extension when vscode\extensions.txt is empty' {
-        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", '')
-        dot-setup-computer 6>$null
-        @($log -like 'code *').Count | Should -Be 0
-    }
-
-    It "installs the last VS Code extension when vscode\extensions.txt doesn't end with a newline" {
-        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`ngolang.go")
-        dot-setup-computer 6>$null
-        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
-    }
-
-    It 'installs the clean VS Code extension names when vscode\extensions.txt has Windows line endings' {
-        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`r`ngolang.go`r`n")
-        dot-setup-computer 6>$null
-        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
-    }
-
-    It "installs the clean last VS Code extension when vscode\extensions.txt has Windows line endings and doesn't end with a newline" {
-        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`r`ngolang.go")
-        dot-setup-computer 6>$null
-        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
-    }
-
-    It "shows the shell's normal file not found error when vscode\extensions.txt is missing" {
-        Remove-Item "$copy\vscode\extensions.txt"
-        dot-setup-computer 6>$null 2>&1 | Where-Object { $_.FullyQualifiedErrorId -like 'PathNotFound,*' } | ForEach-Object TargetObject | Should -BeExactly "$copy\vscode\extensions.txt"
-    }
-
-    It 'carries on with the rest of setup when vscode\extensions.txt is missing' {
-        Remove-Item "$copy\vscode\extensions.txt"
-        dot-setup-computer 6>$null 2>$null
-        $log | Should -Contain 'git config --global init.defaultBranch main'
-    }
-
-    It 'trims spaces and tabs before and after each VS Code extension in vscode\extensions.txt' {
-        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", " `tms-python.python`t `n  golang.go  `n")
-        dot-setup-computer 6>$null
-        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
-    }
-
-    It 'installs just the two VS Code extensions when a blank line separates them in vscode\extensions.txt' {
-        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`n`ngolang.go`n")
-        dot-setup-computer 6>$null
-        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
-    }
-
-    It 'installs just the two VS Code extensions when a line of only spaces and tabs separates them in vscode\extensions.txt' {
-        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`n `t `ngolang.go`n")
-        dot-setup-computer 6>$null
-        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
-    }
-
-    It 'prints no Installing message for blank and whitespace-only lines in vscode\extensions.txt' {
-        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`n`n `t `ngolang.go`n")
-        $output = dot-setup-computer 6>&1 | ForEach-Object { "$_" }
-        @($output -match '^-> Installing VS Code extension \s*\.\.\.$').Count | Should -Be 0
-    }
-
-    It 'prints the trimmed VS Code extension name in the Installing message' {
-        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", " `tms-python.python`t `n")
-        $output = dot-setup-computer 6>&1 | ForEach-Object { "$_" }
-        ($output -like '-> Installing VS Code extension *') -join '|' | Should -BeExactly '-> Installing VS Code extension ms-python.python...'
-    }
-
-    It 'keeps installing the remaining extensions when one fails' {
-        Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[1] -eq 'anthropic.claude-code' }
-        dot-setup-computer 6>$null
-        ($log -like 'code *') -join '|' | Should -Be (($script:extensions | ForEach-Object { "code --install-extension $_" }) -join '|')
-    }
-
-    It "creates the VS Code user settings folder when it doesn't exist" {
-        dot-setup-computer 6>$null
-        Split-Path $script:vscodeSettings | Should -Exist
-    }
-
-    It 'copies vscode\settings.json into the VS Code user settings folder' {
-        Set-Content "$copy\vscode\settings.json" '{"marker": true}'
-        dot-setup-computer 6>$null
-        Get-Content $script:vscodeSettings | Should -BeExactly '{"marker": true}'
-    }
-
-    It 'copies the VS Code settings to %APPDATA%\Code\User\settings.json' {
-        dot-setup-computer 6>$null
-        (Get-FileHash $script:vscodeSettings).Hash | Should -Be (Get-FileHash "$repo\vscode\settings.json").Hash
-    }
-
-    It 'replaces an existing VS Code settings.json' {
-        New-Item -ItemType Directory (Split-Path $script:vscodeSettings) | Out-Null
-        Set-Content $script:vscodeSettings 'old'
-        dot-setup-computer 6>$null
-        (Get-FileHash $script:vscodeSettings).Hash | Should -Be (Get-FileHash "$repo\vscode\settings.json").Hash
+        ($log | Select-Object -Last 2) -join '|' | Should -BeExactly 'dot-setup-vscode|git config --global init.defaultBranch main'
     }
 
     It 'makes main the default branch name with git config --global init.defaultBranch main' {
@@ -1105,9 +996,147 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
                 '-> Installing PowerShell module PSScriptAnalyzer for PowerShell 5.1 and 7...'
                 '-> Loading this profile in PowerShell 7...'
                 '-> Making PowerShell 7 the default in Windows Terminal...'
+                '-> Making main the default branch name for new git repos...'
+            ) -join "`n")
+    }
+}
+
+Describe 'dot-setup-vscode' {
+    BeforeAll {
+        $script:extensions = @(
+            'anthropic.claude-code'
+            'ms-python.python'
+            'github.vscode-github-actions'
+        )
+    }
+
+    BeforeEach {
+        $script:savedAppData = $env:APPDATA
+        $env:APPDATA = Join-Path $TestDrive ([guid]::NewGuid())
+        $script:vscodeSettings = "$env:APPDATA\Code\User\settings.json"
+
+        $log = [System.Collections.Generic.List[string]]::new()
+        Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 0 }
+
+        $copy = Copy-Profile
+        Set-Content "$copy\vscode\extensions.txt" $script:extensions
+        . "$copy\profile.ps1"
+    }
+
+    AfterEach {
+        $env:APPDATA = $script:savedAppData
+    }
+
+    It 'installs every VS Code extension in vscode\extensions.txt with code --install-extension <id>, in order' {
+        dot-setup-vscode 6>$null
+        ($log -like 'code *') -join '|' | Should -Be (($script:extensions | ForEach-Object { "code --install-extension $_" }) -join '|')
+    }
+
+    It 'installs the only VS Code extension when vscode\extensions.txt has one line' {
+        Set-Content "$copy\vscode\extensions.txt" 'ms-python.python'
+        dot-setup-vscode 6>$null
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python'
+    }
+
+    It 'runs no code --install-extension when vscode\extensions.txt is empty' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", '')
+        dot-setup-vscode 6>$null
+        @($log -like 'code *').Count | Should -Be 0
+    }
+
+    It "installs the last VS Code extension when vscode\extensions.txt doesn't end with a newline" {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`ngolang.go")
+        dot-setup-vscode 6>$null
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
+    }
+
+    It 'installs the clean VS Code extension names when vscode\extensions.txt has Windows line endings' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`r`ngolang.go`r`n")
+        dot-setup-vscode 6>$null
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
+    }
+
+    It "installs the clean last VS Code extension when vscode\extensions.txt has Windows line endings and doesn't end with a newline" {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`r`ngolang.go")
+        dot-setup-vscode 6>$null
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
+    }
+
+    It "shows the shell's normal file not found error when vscode\extensions.txt is missing" {
+        Remove-Item "$copy\vscode\extensions.txt"
+        dot-setup-vscode 6>$null 2>&1 | Where-Object { $_.FullyQualifiedErrorId -like 'PathNotFound,*' } | ForEach-Object TargetObject | Should -BeExactly "$copy\vscode\extensions.txt"
+    }
+
+    It 'still copies the VS Code settings when vscode\extensions.txt is missing' {
+        Remove-Item "$copy\vscode\extensions.txt"
+        dot-setup-vscode 6>$null 2>$null
+        (Get-FileHash $script:vscodeSettings).Hash | Should -Be (Get-FileHash "$repo\vscode\settings.json").Hash
+    }
+
+    It 'trims spaces and tabs before and after each VS Code extension in vscode\extensions.txt' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", " `tms-python.python`t `n  golang.go  `n")
+        dot-setup-vscode 6>$null
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
+    }
+
+    It 'installs just the two VS Code extensions when a blank line separates them in vscode\extensions.txt' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`n`ngolang.go`n")
+        dot-setup-vscode 6>$null
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
+    }
+
+    It 'installs just the two VS Code extensions when a line of only spaces and tabs separates them in vscode\extensions.txt' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`n `t `ngolang.go`n")
+        dot-setup-vscode 6>$null
+        ($log -like 'code *') -join '|' | Should -BeExactly 'code --install-extension ms-python.python|code --install-extension golang.go'
+    }
+
+    It 'prints no Installing message for blank and whitespace-only lines in vscode\extensions.txt' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", "ms-python.python`n`n `t `ngolang.go`n")
+        $output = dot-setup-vscode 6>&1 | ForEach-Object { "$_" }
+        @($output -match '^-> Installing VS Code extension \s*\.\.\.$').Count | Should -Be 0
+    }
+
+    It 'prints the trimmed VS Code extension name in the Installing message' {
+        [IO.File]::WriteAllText("$copy\vscode\extensions.txt", " `tms-python.python`t `n")
+        $output = dot-setup-vscode 6>&1 | ForEach-Object { "$_" }
+        ($output -like '-> Installing VS Code extension *') -join '|' | Should -BeExactly '-> Installing VS Code extension ms-python.python...'
+    }
+
+    It 'keeps installing the remaining extensions when one fails' {
+        Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[1] -eq 'anthropic.claude-code' }
+        dot-setup-vscode 6>$null
+        ($log -like 'code *') -join '|' | Should -Be (($script:extensions | ForEach-Object { "code --install-extension $_" }) -join '|')
+    }
+
+    It "creates the VS Code user settings folder when it doesn't exist" {
+        dot-setup-vscode 6>$null
+        Split-Path $script:vscodeSettings | Should -Exist
+    }
+
+    It 'copies vscode\settings.json into the VS Code user settings folder' {
+        Set-Content "$copy\vscode\settings.json" '{"marker": true}'
+        dot-setup-vscode 6>$null
+        Get-Content $script:vscodeSettings | Should -BeExactly '{"marker": true}'
+    }
+
+    It 'copies the VS Code settings to %APPDATA%\Code\User\settings.json' {
+        dot-setup-vscode 6>$null
+        (Get-FileHash $script:vscodeSettings).Hash | Should -Be (Get-FileHash "$repo\vscode\settings.json").Hash
+    }
+
+    It 'replaces an existing VS Code settings.json' {
+        New-Item -ItemType Directory (Split-Path $script:vscodeSettings) | Out-Null
+        Set-Content $script:vscodeSettings 'old'
+        dot-setup-vscode 6>$null
+        (Get-FileHash $script:vscodeSettings).Hash | Should -Be (Get-FileHash "$repo\vscode\settings.json").Hash
+    }
+
+    It 'prints the step messages in order' {
+        $output = dot-setup-vscode 6>&1 | ForEach-Object { "$_" }
+        ($output -join "`n") | Should -BeExactly (@(
                 $script:extensions | ForEach-Object { "-> Installing VS Code extension $_..." }
                 '-> Copying VS Code settings...'
-                '-> Making main the default branch name for new git repos...'
             ) -join "`n")
     }
 }
