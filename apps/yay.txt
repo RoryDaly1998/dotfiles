@@ -6,6 +6,7 @@ docker-compose
 drawio-desktop
 cloc
 jq
+tree
 postgresql
 rustup
 base-devel
