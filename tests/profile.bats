@@ -6,14 +6,17 @@ extensions=(anthropic.claude-code ms-python.python github.vscode-github-actions)
 help_list='dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
-dot-new-shell <name>   New shell project with git and the shell template
+dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
-dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
+dot-setup-claude       Install Claude Code agents, skills, hooks and settings
+dot-setup-computer     Install dev apps and set up Claude Code and VS Code
 dot-setup-vscode       Install VS Code extensions and replace VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
 dot-view               Open this dotfiles repo in VS Code
 dot-help               Show this list'
+
+merge_failed="Merging failed, so ~/.claude/settings.json was left unchanged. Check that it and the repo's claude/settings.json hold valid settings, then run dot-setup-claude again."
 
 make_fake_venv() {
   mkdir -p .venv/bin
@@ -28,7 +31,7 @@ setup() {
   work="$BATS_TEST_TMPDIR/work"
   export HOME="$BATS_TEST_TMPDIR/home"
   mkdir -p "$HOME/dotfiles" "$HOME/.local/bin" "$work"
-  cp -R "$BATS_TEST_DIRNAME/../templates" "$BATS_TEST_DIRNAME/../vscode" "$HOME/dotfiles"
+  cp -R "$BATS_TEST_DIRNAME/../templates" "$BATS_TEST_DIRNAME/../vscode" "$BATS_TEST_DIRNAME/../claude" "$HOME/dotfiles"
   mkdir -p "$HOME/dotfiles/apps"
   printf '%s\n' "${mac_apps[@]}" > "$HOME/dotfiles/apps/brew.txt"
   printf '%s\n' "${arch_apps[@]}" > "$HOME/dotfiles/apps/yay.txt"
@@ -60,7 +63,14 @@ setup() {
   claude() { echo "claude $*" >> "$calls"; }
   python3() { echo "python3 $*" >> "$calls"; make_fake_venv; }
   case "$BATS_TEST_DESCRIPTION" in
-    "dot-setup-computer: "*) dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; } ;;
+    "dot-setup-claude: "*)
+      settings="$HOME/.claude/settings.json"
+      printf '%s\n' '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}' > "$HOME/dotfiles/claude/settings.json"
+      ;;
+    "dot-setup-computer: "*)
+      dot-setup-claude() { echo "dot-setup-claude" >> "$calls"; }
+      dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }
+      ;;
   esac
 }
 
@@ -461,11 +471,6 @@ setup() {
   [ -f "$work/some/other/folder/demo/.gitignore" ]
 }
 
-@test "dot-new-shell: copies every file in templates/shell/files, including .claude and its nested skills" {
-  dot-new-shell demo
-  [ -z "$(diff -r "$HOME/dotfiles/templates/shell/files" "$work/demo" 2>&1 | grep -v "^Only in $work/demo")" ]
-}
-
 @test "dot-new-shell: handles a name containing spaces" {
   dot-new-shell "my project"
   [ -f "$work/my project/.gitignore" ]
@@ -487,12 +492,6 @@ setup() {
   command -v zsh > /dev/null || skip "zsh is not installed"
   run zsh -c 'source "$1"; git() { :; }; dot-new-shell demo' _ "$profile"
   [ -z "$(diff -r "$HOME/dotfiles/templates/common/files" "$work/demo" 2>&1 | grep -v "^Only in $work/demo")" ]
-}
-
-@test "dot-new-shell: copies templates/shell/files in zsh" {
-  command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; git() { :; }; dot-new-shell demo' _ "$profile"
-  [ -z "$(diff -r "$HOME/dotfiles/templates/shell/files" "$work/demo" 2>&1 | grep -v "^Only in $work/demo")" ]
 }
 
 @test "dot-publish-repo: names the repo after the current folder" {
@@ -805,6 +804,558 @@ setup() {
   run zsh -c 'source "$1"; calls="$2"; uv() { echo "uv $*" >> "$calls"; }; dot-python-check' _ "$profile" "$calls"
   run cat "$calls"
   [ "$output" = "$(printf '%s\n' "uv run pytest" "uv run ty check" "uv run ruff check" "uv run ruff format --check")" ]
+}
+
+@test "dot-setup-claude: creates ~/.claude/agents when it doesn't exist" {
+  dot-setup-claude
+  [ -d "$HOME/.claude/agents" ]
+}
+
+@test "dot-setup-claude: creates ~/.claude/skills when it doesn't exist" {
+  dot-setup-claude
+  [ -d "$HOME/.claude/skills" ]
+}
+
+@test "dot-setup-claude: creates ~/.claude/hooks when it doesn't exist" {
+  dot-setup-claude
+  [ -d "$HOME/.claude/hooks" ]
+}
+
+@test "dot-setup-claude: copies every file in claude/agents, including nested folders" {
+  dot-setup-claude
+  [ -z "$(diff -r "$BATS_TEST_DIRNAME/../claude/agents" "$HOME/.claude/agents" 2>&1)" ]
+}
+
+@test "dot-setup-claude: copies every file in claude/skills, including nested folders" {
+  dot-setup-claude
+  [ -z "$(diff -r "$BATS_TEST_DIRNAME/../claude/skills" "$HOME/.claude/skills" 2>&1)" ]
+}
+
+@test "dot-setup-claude: copies every file in claude/hooks, including nested folders" {
+  dot-setup-claude
+  [ -z "$(diff -r "$BATS_TEST_DIRNAME/../claude/hooks" "$HOME/.claude/hooks" 2>&1)" ]
+}
+
+@test "dot-setup-claude: reads the files from ~/dotfiles" {
+  echo "marker" > "$HOME/dotfiles/claude/agents/marker.md"
+  dot-setup-claude
+  [ -f "$HOME/.claude/agents/marker.md" ]
+}
+
+@test "dot-setup-claude: overwrites agents/developer.md when it already exists" {
+  mkdir -p "$(dirname "$HOME/.claude/agents/developer.md")"
+  echo "old" > "$HOME/.claude/agents/developer.md"
+  dot-setup-claude
+  cmp "$BATS_TEST_DIRNAME/../claude/agents/developer.md" "$HOME/.claude/agents/developer.md"
+}
+
+@test "dot-setup-claude: overwrites skills/documentation-writing/SKILL.md when it already exists" {
+  mkdir -p "$(dirname "$HOME/.claude/skills/documentation-writing/SKILL.md")"
+  echo "old" > "$HOME/.claude/skills/documentation-writing/SKILL.md"
+  dot-setup-claude
+  cmp "$BATS_TEST_DIRNAME/../claude/skills/documentation-writing/SKILL.md" "$HOME/.claude/skills/documentation-writing/SKILL.md"
+}
+
+@test "dot-setup-claude: overwrites hooks/block-env-files.py when it already exists" {
+  mkdir -p "$(dirname "$HOME/.claude/hooks/block-env-files.py")"
+  echo "old" > "$HOME/.claude/hooks/block-env-files.py"
+  dot-setup-claude
+  cmp "$BATS_TEST_DIRNAME/../claude/hooks/block-env-files.py" "$HOME/.claude/hooks/block-env-files.py"
+}
+
+@test "dot-setup-claude: keeps agents/mine.md, which is not in the repo" {
+  mkdir -p "$(dirname "$HOME/.claude/agents/mine.md")"
+  echo "mine" > "$HOME/.claude/agents/mine.md"
+  dot-setup-claude
+  [ "$(cat "$HOME/.claude/agents/mine.md")" = "mine" ]
+}
+
+@test "dot-setup-claude: keeps skills/synced/mine/SKILL.md, which is not in the repo" {
+  mkdir -p "$(dirname "$HOME/.claude/skills/synced/mine/SKILL.md")"
+  echo "mine" > "$HOME/.claude/skills/synced/mine/SKILL.md"
+  dot-setup-claude
+  [ "$(cat "$HOME/.claude/skills/synced/mine/SKILL.md")" = "mine" ]
+}
+
+@test "dot-setup-claude: keeps skills/documentation-writing/mine.md, which is not in the repo" {
+  mkdir -p "$(dirname "$HOME/.claude/skills/documentation-writing/mine.md")"
+  echo "mine" > "$HOME/.claude/skills/documentation-writing/mine.md"
+  dot-setup-claude
+  [ "$(cat "$HOME/.claude/skills/documentation-writing/mine.md")" = "mine" ]
+}
+
+@test "dot-setup-claude: keeps hooks/mine.py, which is not in the repo" {
+  mkdir -p "$(dirname "$HOME/.claude/hooks/mine.py")"
+  echo "mine" > "$HOME/.claude/hooks/mine.py"
+  dot-setup-claude
+  [ "$(cat "$HOME/.claude/hooks/mine.py")" = "mine" ]
+}
+
+@test "dot-setup-claude: keeps CLAUDE.md, which is not in the repo" {
+  mkdir -p "$(dirname "$HOME/.claude/CLAUDE.md")"
+  echo "mine" > "$HOME/.claude/CLAUDE.md"
+  dot-setup-claude
+  [ "$(cat "$HOME/.claude/CLAUDE.md")" = "mine" ]
+}
+
+@test "dot-setup-claude: leaves the same files in the same folders when run again" {
+  dot-setup-claude
+  first="$(find "$HOME/.claude" -type f | sort)"
+  dot-setup-claude
+  [ "$(find "$HOME/.claude" -type f | sort)" = "$first" ]
+}
+
+@test "dot-setup-claude: prints Copying Claude Code agents failed. Aborting. when claude/agents can't be copied" {
+  rm -r "$HOME/dotfiles/claude/agents"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "Copying Claude Code agents failed. Aborting." ]
+}
+
+@test "dot-setup-claude: prints Copying Claude Code skills failed. Aborting. when claude/skills can't be copied" {
+  rm -r "$HOME/dotfiles/claude/skills"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "Copying Claude Code skills failed. Aborting." ]
+}
+
+@test "dot-setup-claude: prints Copying Claude Code hooks failed. Aborting. when claude/hooks can't be copied" {
+  rm -r "$HOME/dotfiles/claude/hooks"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "Copying Claude Code hooks failed. Aborting." ]
+}
+
+@test "dot-setup-claude: returns 1 when claude/agents can't be copied" {
+  rm -r "$HOME/dotfiles/claude/agents"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: returns 1 when claude/skills can't be copied" {
+  rm -r "$HOME/dotfiles/claude/skills"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: returns 1 when claude/hooks can't be copied" {
+  rm -r "$HOME/dotfiles/claude/hooks"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when claude/agents can't be copied" {
+  rm -r "$HOME/dotfiles/claude/agents"
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":"mine"}' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '{"model":"mine"}' ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when claude/skills can't be copied" {
+  rm -r "$HOME/dotfiles/claude/skills"
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":"mine"}' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '{"model":"mine"}' ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when claude/hooks can't be copied" {
+  rm -r "$HOME/dotfiles/claude/hooks"
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":"mine"}' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '{"model":"mine"}' ]
+}
+
+@test "dot-setup-claude: prints that the hook script is missing when it is not in place" {
+  rm "$HOME/dotfiles/claude/hooks/block-env-files.py"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "The hook script block-env-files.py is missing, so the Claude Code settings were left unchanged. Aborting." ]
+}
+
+@test "dot-setup-claude: returns 1 when the hook script is missing" {
+  rm "$HOME/dotfiles/claude/hooks/block-env-files.py"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when the hook script is missing" {
+  rm "$HOME/dotfiles/claude/hooks/block-env-files.py"
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":"mine"}' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '{"model":"mine"}' ]
+}
+
+@test "dot-setup-claude: does not create settings.json when the hook script is missing" {
+  rm "$HOME/dotfiles/claude/hooks/block-env-files.py"
+  run dot-setup-claude
+  [ ! -e "$settings" ]
+}
+
+@test "dot-setup-claude: prints that jq is not installed when it is missing" {
+  command() { if [ "$*" = "-v jq" ]; then return 1; fi; builtin command "$@"; }
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "jq is not installed, so the Claude Code settings were left unchanged. Install it, then run dot-setup-claude again." ]
+}
+
+@test "dot-setup-claude: returns 1 when jq is missing" {
+  command() { if [ "$*" = "-v jq" ]; then return 1; fi; builtin command "$@"; }
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when jq is missing" {
+  command() { if [ "$*" = "-v jq" ]; then return 1; fi; builtin command "$@"; }
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":"mine"}' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '{"model":"mine"}' ]
+}
+
+@test "dot-setup-claude: does not create settings.json when jq is missing" {
+  command() { if [ "$*" = "-v jq" ]; then return 1; fi; builtin command "$@"; }
+  run dot-setup-claude
+  [ ! -e "$settings" ]
+}
+
+@test "dot-setup-claude: still copies the hook script when jq is missing" {
+  command() { if [ "$*" = "-v jq" ]; then return 1; fi; builtin command "$@"; }
+  run dot-setup-claude
+  [ -f "$HOME/.claude/hooks/block-env-files.py" ]
+}
+
+@test "dot-setup-claude: creates settings.json with the repo's settings when it doesn't exist" {
+  cp "$BATS_TEST_DIRNAME/../claude/settings.json" "$HOME/dotfiles/claude/settings.json"
+  dot-setup-claude
+  [ "$(jq -c . "$settings")" = "$(jq -c . "$BATS_TEST_DIRNAME/../claude/settings.json")" ]
+}
+
+@test "dot-setup-claude: fills in the repo's settings when settings.json is an empty object" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c . "$settings")" = '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}' ]
+}
+
+@test "dot-setup-claude: prints the merge failed message when settings.json holds broken JSON" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":' > "$settings"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "$merge_failed" ]
+}
+
+@test "dot-setup-claude: prints the merge failed message when settings.json holds nothing" {
+  mkdir -p "$HOME/.claude"
+  : > "$settings"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "$merge_failed" ]
+}
+
+@test "dot-setup-claude: prints the merge failed message when settings.json holds two JSON objects" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"a":1} {"b":2}' > "$settings"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "$merge_failed" ]
+}
+
+@test "dot-setup-claude: prints the merge failed message when settings.json holds a list" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '["mine"]' > "$settings"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "$merge_failed" ]
+}
+
+@test "dot-setup-claude: prints the merge failed message when settings.json holds a string" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '"mine"' > "$settings"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "$merge_failed" ]
+}
+
+@test "dot-setup-claude: prints the merge failed message when settings.json holds null" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' 'null' > "$settings"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "$merge_failed" ]
+}
+
+@test "dot-setup-claude: prints the merge failed message when settings.json holds an env setting that isn't an object" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"env":["mine"]}' > "$settings"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "$merge_failed" ]
+}
+
+@test "dot-setup-claude: prints the merge failed message when settings.json holds a hooks setting that isn't an object" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"hooks":["mine"]}' > "$settings"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "$merge_failed" ]
+}
+
+@test "dot-setup-claude: returns 1 when settings.json holds broken JSON" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":' > "$settings"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: returns 1 when settings.json holds nothing" {
+  mkdir -p "$HOME/.claude"
+  : > "$settings"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: returns 1 when settings.json holds two JSON objects" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"a":1} {"b":2}' > "$settings"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: returns 1 when settings.json holds a list" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '["mine"]' > "$settings"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: returns 1 when settings.json holds a string" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '"mine"' > "$settings"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: returns 1 when settings.json holds null" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' 'null' > "$settings"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: returns 1 when settings.json holds an env setting that isn't an object" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"env":["mine"]}' > "$settings"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: returns 1 when settings.json holds a hooks setting that isn't an object" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"hooks":["mine"]}' > "$settings"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when it holds broken JSON" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '{"model":' ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when it holds nothing" {
+  mkdir -p "$HOME/.claude"
+  : > "$settings"
+  run dot-setup-claude
+  [ ! -s "$settings" ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when it holds two JSON objects" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"a":1} {"b":2}' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '{"a":1} {"b":2}' ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when it holds a list" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '["mine"]' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '["mine"]' ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when it holds a string" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '"mine"' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '"mine"' ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when it holds null" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' 'null' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = 'null' ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when it holds an env setting that isn't an object" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"env":["mine"]}' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '{"env":["mine"]}' ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when it holds a hooks setting that isn't an object" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"hooks":["mine"]}' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '{"hooks":["mine"]}' ]
+}
+
+@test "dot-setup-claude: prints the merge failed message when the repo's settings aren't valid JSON" {
+  printf '%s\n' '{"env":' > "$HOME/dotfiles/claude/settings.json"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "$merge_failed" ]
+}
+
+@test "dot-setup-claude: returns 1 when the repo's settings aren't valid JSON" {
+  printf '%s\n' '{"env":' > "$HOME/dotfiles/claude/settings.json"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when the repo's settings aren't valid JSON" {
+  printf '%s\n' '{"env":' > "$HOME/dotfiles/claude/settings.json"
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":"mine"}' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '{"model":"mine"}' ]
+}
+
+@test "dot-setup-claude: replaces the value of an env key the repo sets and keeps the other env keys" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"env":{"MINE":"mine","ONE":"old"}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c .env "$settings")" = '{"MINE":"mine","ONE":"1","TWO":"2"}' ]
+}
+
+@test "dot-setup-claude: keeps hooks for other events" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"mine"}]}]}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c .hooks "$settings")" = '{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"mine"}]}],"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}' ]
+}
+
+@test "dot-setup-claude: keeps other entries for the same event" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"mine"}]},{"matcher":"Write","hooks":[{"type":"prompt","prompt":"mine"}]}]}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c .hooks "$settings")" = '{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"mine"}]},{"matcher":"Write","hooks":[{"type":"prompt","prompt":"mine"}]},{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}' ]
+}
+
+@test "dot-setup-claude: replaces an entry that runs the same command, so a changed matcher takes effect" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Old","hooks":[{"type":"command","command":"repo-hook"}]}]}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c .hooks "$settings")" = '{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}' ]
+}
+
+@test "dot-setup-claude: keeps another command that shares an entry with the replaced command" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Old","hooks":[{"type":"command","command":"repo-hook"},{"type":"command","command":"mine"}]}]}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c .hooks "$settings")" = '{"PreToolUse":[{"matcher":"Old","hooks":[{"type":"command","command":"mine"}]},{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}' ]
+}
+
+@test "dot-setup-claude: keeps the same command registered for another event" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"repo-hook"}]}]}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c .hooks "$settings")" = '{"PostToolUse":[{"hooks":[{"type":"command","command":"repo-hook"}]}],"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}' ]
+}
+
+@test "dot-setup-claude: merges every event, entry and command in the repo's hooks" {
+  printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"A","hooks":[{"type":"command","command":"one"},{"type":"command","command":"two"}]},{"matcher":"B","hooks":[{"type":"command","command":"three"}]}],"Stop":[{"hooks":[{"type":"command","command":"four"}]}]}}' > "$HOME/dotfiles/claude/settings.json"
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Old","hooks":[{"type":"command","command":"two"}]},{"matcher":"Old","hooks":[{"type":"command","command":"three"}]}],"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c .hooks "$settings")" = '{"PreToolUse":[{"matcher":"A","hooks":[{"type":"command","command":"one"},{"type":"command","command":"two"}]},{"matcher":"B","hooks":[{"type":"command","command":"three"}]}],"Stop":[{"hooks":[{"type":"command","command":"mine"}]},{"hooks":[{"type":"command","command":"four"}]}]}' ]
+}
+
+@test "dot-setup-claude: keeps a hook that has no command when the repo adds one too" {
+  printf '%s\n' '{"hooks":{"PreToolUse":[{"hooks":[{"type":"prompt","prompt":"repo"}]}]}}' > "$HOME/dotfiles/claude/settings.json"
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"hooks":{"PreToolUse":[{"hooks":[{"type":"prompt","prompt":"mine"}]}]}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c .hooks "$settings")" = '{"PreToolUse":[{"hooks":[{"type":"prompt","prompt":"mine"}]},{"hooks":[{"type":"prompt","prompt":"repo"}]}]}' ]
+}
+
+@test "dot-setup-claude: keeps the existing settings when the repo's settings are an empty object" {
+  printf '%s\n' '{}' > "$HOME/dotfiles/claude/settings.json"
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":"mine"}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c . "$settings")" = '{"model":"mine","env":{},"hooks":{}}' ]
+}
+
+@test "dot-setup-claude: keeps every other setting, including deeply nested ones, empty lists and single-item lists" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":"mine","permissions":{"allow":["Read"],"deny":[]},"deep":{"a":{"b":{"c":{"d":{"e":[["f"]]}}}}},"on":true,"none":null,"env":{"ONE":"1","TWO":"2"},"hooks":{}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c . "$settings")" = '{"model":"mine","permissions":{"allow":["Read"],"deny":[]},"deep":{"a":{"b":{"c":{"d":{"e":[["f"]]}}}}},"on":true,"none":null,"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}' ]
+}
+
+@test "dot-setup-claude: leaves settings.json the same when run again" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":"mine","hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"mine"}]}]}}' > "$settings"
+  dot-setup-claude
+  first="$(cat "$settings")"
+  dot-setup-claude
+  [ "$(cat "$settings")" = "$first" ]
+}
+
+@test "dot-setup-claude: keeps characters outside ASCII in settings.json" {
+  mkdir -p "$HOME/.claude"
+  printf '{"model":"caf\303\251"}\n' > "$settings"
+  dot-setup-claude
+  [ "$(jq -r .model "$settings")" = "$(printf 'caf\303\251')" ]
+}
+
+@test "dot-setup-claude: prints the step messages in order" {
+  run dot-setup-claude
+  [ "$output" = "$(printf '%s\n' "-> Copying Claude Code agents..." "-> Copying Claude Code skills..." "-> Copying Claude Code hooks..." "-> Merging Claude Code settings...")" ]
+}
+
+@test "dot-setup-claude: copies every file in claude/agents in zsh" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  run zsh -c 'source "$1"; dot-setup-claude' _ "$profile"
+  [ -z "$(diff -r "$BATS_TEST_DIRNAME/../claude/agents" "$HOME/.claude/agents" 2>&1)" ]
+}
+
+@test "dot-setup-claude: copies every file in claude/skills in zsh" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  run zsh -c 'source "$1"; dot-setup-claude' _ "$profile"
+  [ -z "$(diff -r "$BATS_TEST_DIRNAME/../claude/skills" "$HOME/.claude/skills" 2>&1)" ]
+}
+
+@test "dot-setup-claude: copies every file in claude/hooks in zsh" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  run zsh -c 'source "$1"; dot-setup-claude' _ "$profile"
+  [ -z "$(diff -r "$BATS_TEST_DIRNAME/../claude/hooks" "$HOME/.claude/hooks" 2>&1)" ]
+}
+
+@test "dot-setup-claude: merges settings.json in zsh" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":"mine","env":{"ONE":"old"},"hooks":{"PreToolUse":[{"matcher":"Old","hooks":[{"type":"command","command":"repo-hook"}]}]}}' > "$settings"
+  run zsh -c 'source "$1"; dot-setup-claude' _ "$profile"
+  [ "$(jq -c . "$settings")" = '{"model":"mine","env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}' ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when it isn't valid JSON in zsh" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":' > "$settings"
+  run zsh -c 'source "$1"; dot-setup-claude' _ "$profile"
+  [ "$(cat "$settings")" = '{"model":' ]
+}
+
+@test "dot-setup-claude: prints the step messages in order in zsh" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  run zsh -c 'source "$1"; dot-setup-claude' _ "$profile"
+  [ "$output" = "$(printf '%s\n' "-> Copying Claude Code agents..." "-> Copying Claude Code skills..." "-> Copying Claude Code hooks..." "-> Merging Claude Code settings...")" ]
 }
 
 @test "dot-setup-computer: installs Homebrew when brew isn't found on macOS" {
@@ -1193,6 +1744,36 @@ setup() {
   [ "$output" = "1" ]
 }
 
+@test "dot-setup-computer: runs dot-setup-claude just before dot-setup-vscode on macOS" {
+  uname() { echo Darwin; }
+  run dot-setup-computer
+  run grep -B1 -Fx "dot-setup-vscode" "$calls"
+  [ "$output" = "$(printf '%s\n' "dot-setup-claude" "dot-setup-vscode")" ]
+}
+
+@test "dot-setup-computer: runs dot-setup-claude just before dot-setup-vscode on Linux" {
+  uname() { echo Linux; }
+  run dot-setup-computer
+  run grep -B1 -Fx "dot-setup-vscode" "$calls"
+  [ "$output" = "$(printf '%s\n' "dot-setup-claude" "dot-setup-vscode")" ]
+}
+
+@test "dot-setup-computer: carries on with the rest of setup when dot-setup-claude fails on macOS" {
+  uname() { echo Darwin; }
+  dot-setup-claude() { return 1; }
+  run dot-setup-computer
+  run tail -n 2 "$calls"
+  [ "$output" = "$(printf '%s\n' "dot-setup-vscode" "git config --global init.defaultBranch main")" ]
+}
+
+@test "dot-setup-computer: carries on with the rest of setup when dot-setup-claude fails on Linux" {
+  uname() { echo Linux; }
+  dot-setup-claude() { return 1; }
+  run dot-setup-computer
+  run tail -n 2 "$calls"
+  [ "$output" = "$(printf '%s\n' "dot-setup-vscode" "git config --global init.defaultBranch main")" ]
+}
+
 @test "dot-setup-computer: runs dot-setup-vscode just before the git default branch step on macOS" {
   uname() { echo Darwin; }
   run dot-setup-computer
@@ -1239,7 +1820,7 @@ setup() {
 
 @test "dot-setup-computer: installs every app in apps/brew.txt in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-claude() { echo "dot-setup-claude" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep "^brew install " "$calls"
   [ "$output" = "$(printf 'brew install %s\n' "${mac_apps[@]}")" ]
 }
@@ -1247,7 +1828,7 @@ setup() {
 @test "dot-setup-computer: installs the clean apps from apps/brew.txt with blank lines, spaces, tabs and Windows line endings in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   printf 'git\r\n\r\n \t \r\n \tgh\t \r\nterraform' > "$HOME/dotfiles/apps/brew.txt"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-claude() { echo "dot-setup-claude" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep "^brew install " "$calls"
   [ "$output" = "$(printf '%s\n' "brew install git" "brew install gh" "brew install terraform")" ]
 }
@@ -1255,14 +1836,14 @@ setup() {
 @test "dot-setup-computer: carries on with the rest of setup when apps/brew.txt is missing in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   rm "$HOME/dotfiles/apps/brew.txt"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-claude() { echo "dot-setup-claude" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep -cFx "git config --global init.defaultBranch main" "$calls"
   [ "$output" = "1" ]
 }
 
 @test "dot-setup-computer: installs every package in apps/yay.txt in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-claude() { echo "dot-setup-claude" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep "^yay " "$calls"
   [ "$output" = "$(printf 'yay -S --needed --noconfirm %s\n' "${arch_apps[@]}")" ]
 }
@@ -1270,7 +1851,7 @@ setup() {
 @test "dot-setup-computer: installs the clean packages from apps/yay.txt with blank lines, spaces, tabs and Windows line endings in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   printf 'github-cli\r\n\r\n \t \r\n \tbase-devel\t \r\ndocker' > "$HOME/dotfiles/apps/yay.txt"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-claude() { echo "dot-setup-claude" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep "^yay -S --needed --noconfirm " "$calls"
   [ "$output" = "$(printf '%s\n' "yay -S --needed --noconfirm github-cli" "yay -S --needed --noconfirm base-devel" "yay -S --needed --noconfirm docker")" ]
 }
@@ -1278,7 +1859,7 @@ setup() {
 @test "dot-setup-computer: carries on with the rest of setup when apps/yay.txt is missing in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   rm "$HOME/dotfiles/apps/yay.txt"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; dot-setup-claude() { echo "dot-setup-claude" >> "$calls"; }; dot-setup-vscode() { echo "dot-setup-vscode" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; git() { echo "git $*" >> "$calls"; }; dot-setup-computer' _ "$profile" "$calls"
   run grep -cFx "git config --global init.defaultBranch main" "$calls"
   [ "$output" = "1" ]
 }

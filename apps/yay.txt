@@ -5,6 +5,7 @@ docker
 docker-compose
 drawio-desktop
 cloc
+jq
 postgresql
 rustup
 base-devel

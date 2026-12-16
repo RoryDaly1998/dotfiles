@@ -28,10 +28,11 @@ function dot-help {
 dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
-dot-new-shell <name>   New shell project with git and the shell template
+dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
-dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
+dot-setup-claude       Install Claude Code agents, skills, hooks and settings
+dot-setup-computer     Install dev apps and set up Claude Code and VS Code
 dot-setup-vscode       Install VS Code extensions and replace VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
 dot-view               Open this dotfiles repo in VS Code
@@ -87,7 +88,6 @@ function dot-new-shell {
 
     Write-Host "-> Copying template files..." -ForegroundColor Cyan
     Get-ChildItem "$PSScriptRoot\templates\common\files" -Force | Copy-Item -Destination . -Recurse -Force
-    Get-ChildItem "$PSScriptRoot\templates\shell\files" -Force | Copy-Item -Destination . -Recurse -Force
 }
 
 
@@ -137,6 +137,51 @@ function dot-python-check {
 
     Write-Host "-> Running ruff format check..." -ForegroundColor Cyan
     uv run ruff format --check
+}
+
+
+function dot-setup-claude {
+    $claude = "$HOME\.claude"
+    $settingsPath = "$claude\settings.json"
+
+    foreach ($folder in 'agents', 'skills', 'hooks') {
+        Write-Host "-> Copying Claude Code $folder..." -ForegroundColor Cyan
+        New-Item -ItemType Directory -Force "$claude\$folder" | Out-Null
+        Get-ChildItem "$PSScriptRoot\claude\$folder" -Force | Copy-Item -Destination "$claude\$folder" -Recurse -Force
+        if (-not $?) { Write-Host "Copying Claude Code $folder failed. Aborting." -ForegroundColor Red; return }
+    }
+
+    # With the hook in the settings but no script to run, Claude Code blocks every file read and shell command.
+    if (-not (Test-Path "$claude\hooks\block-env-files.py")) { Write-Host "The hook script block-env-files.py is missing, so the Claude Code settings were left unchanged. Aborting." -ForegroundColor Red; return }
+
+    Write-Host "-> Merging Claude Code settings..." -ForegroundColor Cyan
+    try {
+        $repoSettings = [IO.File]::ReadAllText("$PSScriptRoot\claude\settings.json") | ConvertFrom-Json
+        $settings = [pscustomobject]@{}
+        if (Test-Path $settingsPath) { $settings = [IO.File]::ReadAllText($settingsPath) | ConvertFrom-Json }
+        if ($settings -isnot [System.Management.Automation.PSCustomObject]) { throw 'not a JSON object' }
+
+        foreach ($section in 'env', 'hooks') {
+            if ($null -eq $settings.$section) { $settings | Add-Member $section ([pscustomobject]@{}) -Force }
+            if ($settings.$section -isnot [System.Management.Automation.PSCustomObject]) { throw "$section is not a JSON object" }
+        }
+        foreach ($variable in $repoSettings.env.PSObject.Properties) {
+            $settings.env | Add-Member $variable.Name $variable.Value -Force
+        }
+        foreach ($hookEvent in $repoSettings.hooks.PSObject.Properties) {
+            $commands = @($hookEvent.Value.hooks.command | Where-Object { $_ })
+            $keptEntries = @(foreach ($entry in $settings.hooks.($hookEvent.Name)) {
+                    $entry.hooks = @($entry.hooks | Where-Object command -CNotIn $commands)
+                    if ($entry.hooks) { $entry }
+                })
+            $settings.hooks | Add-Member $hookEvent.Name ($keptEntries + $hookEvent.Value) -Force
+        }
+        $json = $settings | ConvertTo-Json -Depth 100
+    } catch {
+        Write-Host "Merging failed, so ~/.claude/settings.json was left unchanged. Check that it and the repo's claude/settings.json hold valid settings, then run dot-setup-claude again." -ForegroundColor Red
+        return
+    }
+    [IO.File]::WriteAllText($settingsPath, $json)
 }
 
 
@@ -203,6 +248,7 @@ function dot-setup-computer {
         Write-Host "-> Windows Terminal settings not found: open Windows Terminal once, then run dot-setup-computer again to make PowerShell 7 the default." -ForegroundColor Yellow
     }
 
+    dot-setup-claude
     dot-setup-vscode
 
     Write-Host "-> Making main the default branch name for new git repos..." -ForegroundColor Cyan

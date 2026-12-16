@@ -6,6 +6,7 @@ visual-studio-code
 docker-desktop
 drawio
 cloc
+jq
 postgresql@18
 node
 go

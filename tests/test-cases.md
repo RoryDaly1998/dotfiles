@@ -78,7 +78,7 @@ if (macOS, Linux) {
 - moves into the new `<name>` folder
 - runs `git init` inside the new folder
 - copies every file in `templates/common/files`, including hidden files such as `.gitignore` and `.gitattributes`
-- copies every file in `templates/python/files`, including hidden files and nested folders such as `.vscode/settings.json`, `.claude/` and `tests/test_main.py`
+- copies every file in `templates/python/files`, including hidden files and nested folders such as `.vscode/settings.json` and `tests/test_main.py`
 - lets a python template file replace a common template file with the same name
 - appends `templates/python/pyproject.append.toml` to the end of `pyproject.toml`
 - keeps the existing content of `pyproject.toml` when appending
@@ -112,7 +112,6 @@ if (macOS, Linux) {
 - moves into the new folder
 - runs `git init` inside the new folder
 - copies every file in `templates/common/files`, including hidden files
-- copies every file in `templates/shell/files`, including `.claude/` and its nested skills
 - finds the templates when run from any folder
 - handles a name containing spaces
 - prints the `->` step messages in order
@@ -132,7 +131,7 @@ if (macOS, Linux) {
 - creates nothing when no name is given
 - returns 1 when the folder already exists
 - reads the templates from `~/dotfiles`
-- creates the project in zsh: creates the folder, runs `git init` and copies both templates
+- creates the project in zsh: creates the folder, runs `git init` and copies the common template
 
 }
 
@@ -205,14 +204,75 @@ if (macOS, Linux) {
 
 }
 
+## dot-setup-claude
+
+The tests point `$HOME` at a test folder, so these cases are safe to run on any computer. In Pester, each test stops before running the command if `$HOME` still points at the real home folder.
+
+The tests write their own short `claude/settings.json`, so editing the real one never breaks a test. On macOS and Linux the merge runs the real `jq`, because the merge is the logic being tested.
+
+- creates `~/.claude/agents`, `~/.claude/skills` and `~/.claude/hooks` when they don't exist
+- copies every file in `claude/agents`, `claude/skills` and `claude/hooks`, including nested folders
+- overwrites an agent, skill or hook that already exists
+- keeps files that aren't in the repo: an agent, a skill in `skills/synced`, a file inside a skill with the same name, a hook and `~/.claude/CLAUDE.md`
+- leaves the same files in the same folders when run again
+- prints `Copying Claude Code <folder> failed. Aborting.` when `claude/agents`, `claude/skills` or `claude/hooks` can't be copied
+- leaves `settings.json` unchanged when `claude/agents`, `claude/skills` or `claude/hooks` can't be copied
+- prints that the hook script is missing when it is not in place
+- leaves `settings.json` unchanged, and doesn't create it, when the hook script is missing
+- creates `settings.json` with the repo's settings when it doesn't exist
+- fills in the repo's settings when `settings.json` is an empty object
+- prints the merge failed message when `settings.json` holds broken JSON, nothing, two JSON objects, a list, a string, `null`, or an `env` or `hooks` setting that isn't an object
+- leaves `settings.json` unchanged when it holds any of those
+- prints the merge failed message and leaves `settings.json` unchanged when the repo's settings aren't valid JSON
+- replaces the value of an `env` key the repo sets and keeps the other `env` keys
+- keeps hooks for other events
+- keeps other entries for the same event
+- replaces an entry that runs the same command, so a changed `matcher` takes effect
+- keeps another command that shares an entry with the replaced command
+- keeps the same command registered for another event
+- merges every event, entry and command in the repo's hooks
+- keeps a hook that has no command, such as a prompt hook, when the repo adds one too
+- keeps the existing settings when the repo's settings are an empty object
+- keeps every other setting, including deeply nested ones, empty lists and single-item lists
+- leaves `settings.json` the same when run again
+- keeps characters outside ASCII in `settings.json`
+- prints the `->` step messages in order
+
+if (Windows) {
+
+- reads the files from the folder `profile.ps1` was loaded from
+- writes `settings.json` without a byte order mark
+
+}
+
+if (macOS, Linux) {
+
+- reads the files from `~/dotfiles`
+- returns 1 when a folder can't be copied
+- returns 1 when the hook script is missing
+- prints that `jq` is not installed when it is missing
+- returns 1 when `jq` is missing
+- leaves `settings.json` unchanged, and doesn't create it, when `jq` is missing
+- still copies the hook script when `jq` is missing
+- returns 1 when `settings.json` holds broken JSON, nothing, two JSON objects, a list, a string, `null`, or an `env` or `hooks` setting that isn't an object
+- returns 1 when the repo's settings aren't valid JSON
+- copies every file in `claude/agents`, `claude/skills` and `claude/hooks` in zsh
+- merges `settings.json` in zsh
+- leaves `settings.json` unchanged when it isn't valid JSON in zsh
+- prints the `->` step messages in order in zsh
+
+}
+
 ## dot-setup-computer
 
 On Windows these cases run only on GitHub Actions, because the PATH step writes the real user PATH.
 
-`dot-setup-vscode` is stubbed. The tests write their own short `apps/*.txt`, so editing the real lists never breaks a test.
+`dot-setup-claude` and `dot-setup-vscode` are stubbed. The tests write their own short `apps/*.txt`, so editing the real lists never breaks a test.
 
 Each list is read one name per line: blank and whitespace-only lines are skipped, spaces and tabs around a name are trimmed, and Windows (CRLF) line endings are ignored. A missing list file shows the shell's normal file not found error, is skipped, and the rest of setup carries on.
 
+- runs `dot-setup-claude` just before `dot-setup-vscode`
+- carries on with the rest of setup when `dot-setup-claude` fails
 - runs `dot-setup-vscode` just before the git default branch step
 - makes `main` the default branch name for new git repos with `git config --global init.defaultBranch main`
 - prints the `->` step messages in order

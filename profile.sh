@@ -23,10 +23,11 @@ dot-help() {
 dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
-dot-new-shell <name>   New shell project with git and the shell template
+dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
-dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
+dot-setup-claude       Install Claude Code agents, skills, hooks and settings
+dot-setup-computer     Install dev apps and set up Claude Code and VS Code
 dot-setup-vscode       Install VS Code extensions and replace VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
 dot-view               Open this dotfiles repo in VS Code
@@ -74,7 +75,6 @@ dot-new-shell() {
 
   echo "-> Copying template files..."
   cp -R "$HOME/dotfiles/templates/common/files/." .
-  cp -R "$HOME/dotfiles/templates/shell/files/." .
 }
 
 
@@ -120,6 +120,41 @@ dot-python-check() {
 
   echo "-> Running ruff format check..."
   uv run ruff format --check
+}
+
+
+dot-setup-claude() {
+  local folder merged current='{}' settings="$HOME/.claude/settings.json"
+
+  for folder in agents skills hooks; do
+    echo "-> Copying Claude Code $folder..."
+    mkdir -p "$HOME/.claude/$folder"
+    cp -R "$HOME/dotfiles/claude/$folder/." "$HOME/.claude/$folder" || { echo "Copying Claude Code $folder failed. Aborting."; return 1; }
+  done
+
+  # With the hook in the settings but no script to run, Claude Code blocks every file read and shell command.
+  if [ ! -e "$HOME/.claude/hooks/block-env-files.py" ]; then echo "The hook script block-env-files.py is missing, so the Claude Code settings were left unchanged. Aborting."; return 1; fi
+
+  if ! command -v jq >/dev/null; then echo "jq is not installed, so the Claude Code settings were left unchanged. Install it, then run dot-setup-claude again."; return 1; fi
+
+  echo "-> Merging Claude Code settings..."
+  if [ -e "$settings" ]; then current="$(cat "$settings")"; fi
+  # -s reads the whole input as one list, so an empty file is an error instead of producing empty settings.
+  merged="$(printf '%s\n' "$current" | jq -s --slurpfile repo "$HOME/dotfiles/claude/settings.json" '
+    if map(type) == ["object"] then .[0] else error("not a JSON object") end
+    | .env += ($repo[0].env // {})
+    | .hooks += {}
+    | reduce ($repo[0].hooks // {} | to_entries[]) as $event (.;
+        [$event.value[].hooks[].command | values] as $commands
+        | .hooks[$event.key] = (
+            (.hooks[$event.key] // []
+              | map(.hooks |= map(select(.command | IN($commands[]) | not)))
+              | map(select(.hooks != [])))
+            + $event.value
+          )
+      )
+  ')" || { echo "Merging failed, so ~/.claude/settings.json was left unchanged. Check that it and the repo's claude/settings.json hold valid settings, then run dot-setup-claude again."; return 1; }
+  printf '%s\n' "$merged" > "$settings"
 }
 
 
@@ -177,6 +212,7 @@ dot-setup-computer() {
   echo "-> Installing Python with uv..."
   "$HOME/.local/bin/uv" python install --default
 
+  dot-setup-claude
   dot-setup-vscode
 
   echo "-> Making main the default branch name for new git repos..."

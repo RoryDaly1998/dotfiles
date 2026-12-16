@@ -8,10 +8,11 @@ My setup for Windows, macOS and Arch Linux. It's a shell profile that adds a set
 dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
-dot-new-shell <name>   New shell project with git and the shell template
+dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
-dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
+dot-setup-claude       Install Claude Code agents, skills, hooks and settings
+dot-setup-computer     Install dev apps and set up Claude Code and VS Code
 dot-setup-vscode       Install VS Code extensions and replace VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
 dot-view               Open this dotfiles repo in VS Code
@@ -53,9 +54,10 @@ This repo holds my own setup. In your fork, change these to suit you:
 
 - **Apps:** `apps/brew.txt` (macOS), `apps/yay.txt` (Arch Linux) and `apps/winget.txt` (Windows) list the apps `dot-setup-computer` installs, one per line.
 - **Other setup steps:** besides the app lists, `dot-setup-computer` sets up Postgres, Rust, Claude Code, uv and Python everywhere, Docker on Arch Linux, and the C++ build tools, draw.io and the test tools on Windows. `dot-upgrade-apps` upgrades Claude Code, uv, Rust and Python. To leave any of these out, delete their steps from both `profile.sh` and `profile.ps1`.
+- **Claude Code files:** `claude/` holds my agents, skills, hooks and settings, which `dot-setup-claude` installs into `~/.claude`. Run it again after you change them. It only adds and replaces, so delete anything you remove from `claude/` from `~/.claude` yourself. If you rename or remove the hook script `claude/hooks/block-env-files.py`, change `claude/settings.json` and `dot-setup-claude` in both profiles to match, because the settings aren't merged unless that script is in place. Then delete the old entry from `hooks` in `~/.claude/settings.json` before you delete the old script: Claude Code blocks every file read and shell command while its settings name a missing script.
 - **VS Code extensions:** `vscode/extensions.txt`, one per line.
 - **VS Code settings:** `vscode/settings.json`. `dot-setup-vscode` replaces your VS Code settings with this file. `dot-setup-computer` runs it too, so run `dot-setup-computer` once, on a new computer.
-- **Project templates:** `templates/common`, `templates/python` and `templates/shell` hold the files copied into new projects, including my Claude Code agents and skills.
+- **Project templates:** `templates/common` holds the files copied into every new project, and `templates/python` holds the ones added to new Python projects.
 - **Licence:** put your own name in `templates/public/LICENSE`, which `dot-publish-repo -public` adds to new public projects. The year fills itself in.
 
 ## What's opinionated
@@ -66,6 +68,7 @@ Read these before you run the commands:
 - **`dot-publish-repo` doesn't ask first.** In a repo with no commits yet, it stages every file in the folder (`git add .`) and commits it, then pushes it to GitHub straight away, publicly with `-public`.
 - **`dot-setup-computer` runs installers from the internet.** Homebrew, Rust, Claude Code and uv are installed with their official one-line scripts (`curl ... | sh` on macOS and Linux, `irm ... | iex` on Windows).
 - **`dot-setup-computer` uses `sudo` on Arch Linux** to start Docker and Postgres, set up the Postgres database folder and add you to the `docker` group.
+- **`dot-setup-claude` changes your Claude Code setup for every project, without asking.** It overwrites agents, skills and hooks in `~/.claude` that have the same name as mine, and adds my settings to `~/.claude/settings.json`. It keeps your other files and settings. One of the settings is a hook that stops Claude Code reading `.env` files in every project. `dot-setup-computer` runs it too.
 - **`dot-setup-vscode` replaces your VS Code settings without asking.** It overwrites them with `vscode/settings.json`. `dot-setup-computer` runs it too.
 
 ## Commands
@@ -75,10 +78,11 @@ Read these before you run the commands:
 | `dot-commit "message"` | `git pull`, `git add .`, `git commit`, `git push` |
 | `dot-venv` | Creates `.venv`, upgrades pip, installs `requirements.txt` if there is one, activates it |
 | `dot-new-python <name>` | `uv init <name>`, moves into the new folder, runs `git init`, copies in `templates/common` and `templates/python`, adds ruff, ty, pytest and pytest-mock as dev dependencies |
-| `dot-new-shell <name>` | Creates the folder, runs `git init`, moves into it and copies in `templates/common` and `templates/shell` |
+| `dot-new-shell <name>` | Creates the folder, runs `git init`, moves into it and copies in `templates/common` |
 | `dot-publish-repo [-public]` | Runs `git init`, and if the repo has no commits yet, stages everything and commits it as `Initial commit.`. With `-public`, if the project has no `LICENSE`, it then copies in the MIT licence from `templates/public/LICENSE` with the current year filled in, and commits it. Finally it creates a GitHub repo named after the current folder (private unless `-public`), adds it as `origin` and pushes |
 | `dot-python-check` | Runs pytest, ty and ruff in the current project |
-| `dot-setup-computer` | Installs the dev apps listed in `apps/brew.txt` (macOS), `apps/yay.txt` (Arch Linux) or `apps/winget.txt` (Windows), runs `dot-setup-vscode`, and makes `main` the default branch name for new git repos. Run it once, on a new computer, because `dot-setup-vscode` replaces any VS Code settings already there |
+| `dot-setup-claude` | Copies the agents, skills and hooks in `claude/` into `~/.claude`, replacing files with the same name, and merges `claude/settings.json` into `~/.claude/settings.json`. Your other files and settings are kept. If `~/.claude/settings.json` isn't valid JSON, it is left unchanged. The exception is PowerShell, which accepts some invalid JSON and writes it back as valid JSON: PowerShell 7 drops comments, for example. PowerShell 7 also converts dates with a UTC offset, such as `+05:00`, to UTC (checked on PowerShell 7.7.1). Safe to run again. Needs `jq` on macOS and Linux. The hook needs a `python` command, which `dot-setup-computer` installs. Without it, `.env` files aren't blocked |
+| `dot-setup-computer` | Installs the dev apps listed in `apps/brew.txt` (macOS), `apps/yay.txt` (Arch Linux) or `apps/winget.txt` (Windows), runs `dot-setup-claude` and `dot-setup-vscode`, and makes `main` the default branch name for new git repos. Run it once, on a new computer, because `dot-setup-vscode` replaces any VS Code settings already there |
 | `dot-setup-vscode` | Installs the VS Code extensions listed in `vscode/extensions.txt` and copies `vscode/settings.json` into VS Code, replacing any settings already there |
 | `dot-upgrade-apps` | Upgrades everything winget/brew/yay installed, plus Claude Code, uv, Rust, uv's Python and VS Code extensions |
 | `dot-view` | Opens `~/dotfiles` in VS Code |

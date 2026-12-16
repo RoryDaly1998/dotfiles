@@ -26,7 +26,7 @@ BeforeAll {
 
     function Copy-Profile {
         $copy = (New-Item -ItemType Directory (Join-Path $TestDrive ([guid]::NewGuid()))).FullName
-        Copy-Item $profilePath, "$repo\templates", "$repo\vscode", "$repo\apps" $copy -Recurse
+        Copy-Item $profilePath, "$repo\templates", "$repo\vscode", "$repo\apps", "$repo\claude" $copy -Recurse
         $copy
     }
 }
@@ -149,10 +149,11 @@ Describe 'dot-help' {
 dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
-dot-new-shell <name>   New shell project with git and the shell template
+dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
-dot-setup-computer     Install dev apps, VS Code extensions and VS Code settings
+dot-setup-claude       Install Claude Code agents, skills, hooks and settings
+dot-setup-computer     Install dev apps and set up Claude Code and VS Code
 dot-setup-vscode       Install VS Code extensions and replace VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
 dot-view               Open this dotfiles repo in VS Code
@@ -379,11 +380,6 @@ Describe 'dot-new-shell' {
         Set-Location (New-Item -ItemType Directory "$work\some\other\folder").FullName
         dot-new-shell demo 6>$null
         "$work\some\other\folder\demo\.gitignore" | Should -Exist
-    }
-
-    It 'copies every file in templates\shell\files, including .claude and its nested skills' {
-        dot-new-shell demo 6>$null
-        Get-UncopiedFile "$repo\templates\shell\files" "$work\demo" | Should -BeNullOrEmpty
     }
 
     It 'handles a name containing spaces' {
@@ -663,6 +659,280 @@ Describe 'dot-python-check' {
     }
 }
 
+Describe 'dot-setup-claude' {
+    BeforeAll {
+        $script:realHome = $HOME
+        $script:mergeFailed = 'Merging failed, so ~/.claude/settings.json was left unchanged. Check that it and the repo''s claude/settings.json hold valid settings, then run dot-setup-claude again.'
+
+        function Set-ExistingSetting {
+            param($Json)
+            New-Item -ItemType Directory -Force "$HOME\.claude" | Out-Null
+            [IO.File]::WriteAllText("$HOME\.claude\settings.json", $Json)
+        }
+
+        function Get-MergedSetting {
+            param($Section)
+            $settings = [IO.File]::ReadAllText("$HOME\.claude\settings.json") | ConvertFrom-Json
+            if ($Section) { $settings = $settings.$Section }
+            $settings | ConvertTo-Json -Depth 100 -Compress
+        }
+
+        function Get-ClaudeFile {
+            (Get-ChildItem "$HOME\.claude" -Recurse -File -Force).FullName | Sort-Object
+        }
+    }
+
+    BeforeEach {
+        $fakeHome = (New-Item -ItemType Directory (Join-Path $TestDrive ([guid]::NewGuid()))).FullName
+        Set-Variable HOME $fakeHome -Force
+        if ($HOME -ne $fakeHome) { throw 'HOME still points at the real home folder' }
+
+        $copy = Copy-Profile
+        [IO.File]::WriteAllText("$copy\claude\settings.json", '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}')
+        . "$copy\profile.ps1"
+    }
+
+    AfterEach {
+        Set-Variable HOME $script:realHome -Force
+    }
+
+    It "creates ~\.claude\<Name> when it doesn't exist" -ForEach @(
+        @{ Name = 'agents' }
+        @{ Name = 'skills' }
+        @{ Name = 'hooks' }
+    ) {
+        dot-setup-claude 6>$null
+        "$HOME\.claude\$Name" | Should -Exist
+    }
+
+    It 'copies every file in claude\<Name>, including nested folders' -ForEach @(
+        @{ Name = 'agents' }
+        @{ Name = 'skills' }
+        @{ Name = 'hooks' }
+    ) {
+        dot-setup-claude 6>$null
+        Get-UncopiedFile "$repo\claude\$Name" "$HOME\.claude\$Name" | Should -BeNullOrEmpty
+    }
+
+    It 'reads the files from the folder profile.ps1 was loaded from' {
+        Set-Content "$copy\claude\agents\marker.md" 'marker'
+        dot-setup-claude 6>$null
+        "$HOME\.claude\agents\marker.md" | Should -Exist
+    }
+
+    It 'overwrites <File> when it already exists' -ForEach @(
+        @{ File = 'agents\developer.md' }
+        @{ File = 'skills\documentation-writing\SKILL.md' }
+        @{ File = 'hooks\block-env-files.py' }
+    ) {
+        New-Item -ItemType File -Force "$HOME\.claude\$File" -Value 'old' | Out-Null
+        dot-setup-claude 6>$null
+        (Get-FileHash "$HOME\.claude\$File").Hash | Should -Be (Get-FileHash "$repo\claude\$File").Hash
+    }
+
+    It 'keeps <File>, which is not in the repo' -ForEach @(
+        @{ File = 'agents\mine.md' }
+        @{ File = 'skills\synced\mine\SKILL.md' }
+        @{ File = 'skills\documentation-writing\mine.md' }
+        @{ File = 'hooks\mine.py' }
+        @{ File = 'CLAUDE.md' }
+    ) {
+        New-Item -ItemType File -Force "$HOME\.claude\$File" -Value 'mine' | Out-Null
+        dot-setup-claude 6>$null
+        [IO.File]::ReadAllText("$HOME\.claude\$File") | Should -BeExactly 'mine'
+    }
+
+    It 'leaves the same files in the same folders when run again' {
+        dot-setup-claude 6>$null
+        $first = Get-ClaudeFile
+        dot-setup-claude 6>$null
+        (Get-ClaudeFile) -join '|' | Should -BeExactly ($first -join '|')
+    }
+
+    It "prints Copying Claude Code <Name> failed. Aborting. when claude\<Name> can't be copied" -ForEach @(
+        @{ Name = 'agents' }
+        @{ Name = 'skills' }
+        @{ Name = 'hooks' }
+    ) {
+        Remove-Item "$copy\claude\$Name" -Recurse
+        $output = dot-setup-claude 6>&1 2>$null | ForEach-Object { "$_" }
+        $output[-1] | Should -BeExactly "Copying Claude Code $Name failed. Aborting."
+    }
+
+    It "leaves settings.json unchanged when claude\<Name> can't be copied" -ForEach @(
+        @{ Name = 'agents' }
+        @{ Name = 'skills' }
+        @{ Name = 'hooks' }
+    ) {
+        Remove-Item "$copy\claude\$Name" -Recurse
+        Set-ExistingSetting '{"model":"mine"}'
+        dot-setup-claude 6>$null 2>$null
+        [IO.File]::ReadAllText("$HOME\.claude\settings.json") | Should -BeExactly '{"model":"mine"}'
+    }
+
+    It 'prints that the hook script is missing when it is not in place' {
+        Remove-Item "$copy\claude\hooks\block-env-files.py"
+        $output = dot-setup-claude 6>&1 | ForEach-Object { "$_" }
+        $output[-1] | Should -BeExactly 'The hook script block-env-files.py is missing, so the Claude Code settings were left unchanged. Aborting.'
+    }
+
+    It 'leaves settings.json unchanged when the hook script is missing' {
+        Remove-Item "$copy\claude\hooks\block-env-files.py"
+        Set-ExistingSetting '{"model":"mine"}'
+        dot-setup-claude 6>$null
+        [IO.File]::ReadAllText("$HOME\.claude\settings.json") | Should -BeExactly '{"model":"mine"}'
+    }
+
+    It 'does not create settings.json when the hook script is missing' {
+        Remove-Item "$copy\claude\hooks\block-env-files.py"
+        dot-setup-claude 6>$null
+        "$HOME\.claude\settings.json" | Should -Not -Exist
+    }
+
+    It "creates settings.json with the repo's settings when it doesn't exist" {
+        Copy-Item "$repo\claude\settings.json" "$copy\claude\settings.json" -Force
+        dot-setup-claude 6>$null
+        Get-MergedSetting | Should -BeExactly ([IO.File]::ReadAllText("$repo\claude\settings.json") | ConvertFrom-Json | ConvertTo-Json -Depth 100 -Compress)
+    }
+
+    It "fills in the repo's settings when settings.json is an empty object" {
+        Set-ExistingSetting '{}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting | Should -BeExactly '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}'
+    }
+
+    It 'prints the merge failed message when settings.json holds <Description>' -ForEach @(
+        @{ Description = 'broken JSON'; Json = '{"model":' }
+        @{ Description = 'nothing'; Json = '' }
+        @{ Description = 'two JSON objects'; Json = '{"a":1} {"b":2}' }
+        @{ Description = 'a list'; Json = '["mine"]' }
+        @{ Description = 'a string'; Json = '"mine"' }
+        @{ Description = 'null'; Json = 'null' }
+        @{ Description = "an env setting that isn't an object"; Json = '{"env":["mine"]}' }
+        @{ Description = "a hooks setting that isn't an object"; Json = '{"hooks":["mine"]}' }
+    ) {
+        Set-ExistingSetting $Json
+        $output = dot-setup-claude 6>&1 | ForEach-Object { "$_" }
+        $output[-1] | Should -BeExactly $script:mergeFailed
+    }
+
+    It 'leaves settings.json unchanged when it holds <Description>' -ForEach @(
+        @{ Description = 'broken JSON'; Json = '{"model":' }
+        @{ Description = 'nothing'; Json = '' }
+        @{ Description = 'two JSON objects'; Json = '{"a":1} {"b":2}' }
+        @{ Description = 'a list'; Json = '["mine"]' }
+        @{ Description = 'a string'; Json = '"mine"' }
+        @{ Description = 'null'; Json = 'null' }
+        @{ Description = "an env setting that isn't an object"; Json = '{"env":["mine"]}' }
+        @{ Description = "a hooks setting that isn't an object"; Json = '{"hooks":["mine"]}' }
+    ) {
+        Set-ExistingSetting $Json
+        dot-setup-claude 6>$null
+        [IO.File]::ReadAllText("$HOME\.claude\settings.json") | Should -BeExactly $Json
+    }
+
+    It "prints the merge failed message when the repo's settings aren't valid JSON" {
+        [IO.File]::WriteAllText("$copy\claude\settings.json", '{"env":')
+        $output = dot-setup-claude 6>&1 | ForEach-Object { "$_" }
+        $output[-1] | Should -BeExactly $script:mergeFailed
+    }
+
+    It "leaves settings.json unchanged when the repo's settings aren't valid JSON" {
+        [IO.File]::WriteAllText("$copy\claude\settings.json", '{"env":')
+        Set-ExistingSetting '{"model":"mine"}'
+        dot-setup-claude 6>$null
+        [IO.File]::ReadAllText("$HOME\.claude\settings.json") | Should -BeExactly '{"model":"mine"}'
+    }
+
+    It 'replaces the value of an env key the repo sets and keeps the other env keys' {
+        Set-ExistingSetting '{"env":{"MINE":"mine","ONE":"old"}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting env | Should -BeExactly '{"MINE":"mine","ONE":"1","TWO":"2"}'
+    }
+
+    It 'keeps hooks for other events' {
+        Set-ExistingSetting '{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"mine"}]}]}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting hooks | Should -BeExactly '{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"mine"}]}],"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}'
+    }
+
+    It 'keeps other entries for the same event' {
+        Set-ExistingSetting '{"hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"mine"}]},{"matcher":"Write","hooks":[{"type":"prompt","prompt":"mine"}]}]}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting hooks | Should -BeExactly '{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"mine"}]},{"matcher":"Write","hooks":[{"type":"prompt","prompt":"mine"}]},{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}'
+    }
+
+    It 'replaces an entry that runs the same command, so a changed matcher takes effect' {
+        Set-ExistingSetting '{"hooks":{"PreToolUse":[{"matcher":"Old","hooks":[{"type":"command","command":"repo-hook"}]}]}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting hooks | Should -BeExactly '{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}'
+    }
+
+    It 'keeps another command that shares an entry with the replaced command' {
+        Set-ExistingSetting '{"hooks":{"PreToolUse":[{"matcher":"Old","hooks":[{"type":"command","command":"repo-hook"},{"type":"command","command":"mine"}]}]}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting hooks | Should -BeExactly '{"PreToolUse":[{"matcher":"Old","hooks":[{"type":"command","command":"mine"}]},{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}'
+    }
+
+    It 'keeps the same command registered for another event' {
+        Set-ExistingSetting '{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"repo-hook"}]}]}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting hooks | Should -BeExactly '{"PostToolUse":[{"hooks":[{"type":"command","command":"repo-hook"}]}],"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}'
+    }
+
+    It "merges every event, entry and command in the repo's hooks" {
+        [IO.File]::WriteAllText("$copy\claude\settings.json", '{"hooks":{"PreToolUse":[{"matcher":"A","hooks":[{"type":"command","command":"one"},{"type":"command","command":"two"}]},{"matcher":"B","hooks":[{"type":"command","command":"three"}]}],"Stop":[{"hooks":[{"type":"command","command":"four"}]}]}}')
+        Set-ExistingSetting '{"hooks":{"PreToolUse":[{"matcher":"Old","hooks":[{"type":"command","command":"two"}]},{"matcher":"Old","hooks":[{"type":"command","command":"three"}]}],"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting hooks | Should -BeExactly '{"PreToolUse":[{"matcher":"A","hooks":[{"type":"command","command":"one"},{"type":"command","command":"two"}]},{"matcher":"B","hooks":[{"type":"command","command":"three"}]}],"Stop":[{"hooks":[{"type":"command","command":"mine"}]},{"hooks":[{"type":"command","command":"four"}]}]}'
+    }
+
+    It 'keeps a hook that has no command when the repo adds one too' {
+        [IO.File]::WriteAllText("$copy\claude\settings.json", '{"hooks":{"PreToolUse":[{"hooks":[{"type":"prompt","prompt":"repo"}]}]}}')
+        Set-ExistingSetting '{"hooks":{"PreToolUse":[{"hooks":[{"type":"prompt","prompt":"mine"}]}]}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting hooks | Should -BeExactly '{"PreToolUse":[{"hooks":[{"type":"prompt","prompt":"mine"}]},{"hooks":[{"type":"prompt","prompt":"repo"}]}]}'
+    }
+
+    It "keeps the existing settings when the repo's settings are an empty object" {
+        [IO.File]::WriteAllText("$copy\claude\settings.json", '{}')
+        Set-ExistingSetting '{"model":"mine"}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting | Should -BeExactly '{"model":"mine","env":{},"hooks":{}}'
+    }
+
+    It 'keeps every other setting, including deeply nested ones, empty lists and single-item lists' {
+        Set-ExistingSetting '{"model":"mine","permissions":{"allow":["Read"],"deny":[]},"deep":{"a":{"b":{"c":{"d":{"e":[["f"]]}}}}},"on":true,"none":null,"env":{"ONE":"1","TWO":"2"},"hooks":{}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting | Should -BeExactly '{"model":"mine","permissions":{"allow":["Read"],"deny":[]},"deep":{"a":{"b":{"c":{"d":{"e":[["f"]]}}}}},"on":true,"none":null,"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}'
+    }
+
+    It 'leaves settings.json the same when run again' {
+        Set-ExistingSetting '{"model":"mine","hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"mine"}]}]}}'
+        dot-setup-claude 6>$null
+        $first = [IO.File]::ReadAllText("$HOME\.claude\settings.json")
+        dot-setup-claude 6>$null
+        [IO.File]::ReadAllText("$HOME\.claude\settings.json") | Should -BeExactly $first
+    }
+
+    It 'keeps characters outside ASCII in settings.json' {
+        $name = "caf$([char]0xE9)"
+        Set-ExistingSetting "{`"model`":`"$name`"}"
+        dot-setup-claude 6>$null
+        ([IO.File]::ReadAllText("$HOME\.claude\settings.json") | ConvertFrom-Json).model | Should -BeExactly $name
+    }
+
+    It 'writes settings.json without a byte order mark' {
+        dot-setup-claude 6>$null
+        [IO.File]::ReadAllBytes("$HOME\.claude\settings.json")[0] | Should -Be ([byte][char]'{')
+    }
+
+    It 'prints the step messages in order' {
+        $output = dot-setup-claude 6>&1 | ForEach-Object { "$_" }
+        ($output -join "`n") | Should -BeExactly ('-> Copying Claude Code agents...', '-> Copying Claude Code skills...', '-> Copying Claude Code hooks...', '-> Merging Claude Code settings...' -join "`n")
+    }
+}
+
 Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
     BeforeAll {
         $script:apps = @(
@@ -729,6 +999,7 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         $copy = Copy-Profile
         Set-Content "$copy\apps\winget.txt" $script:apps
         . "$copy\profile.ps1"
+        Mock dot-setup-claude { $log.Add('dot-setup-claude') }
         Mock dot-setup-vscode { $log.Add('dot-setup-vscode') }
     }
 
@@ -965,6 +1236,17 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
     It "does not create a Windows Terminal settings file when it doesn't exist" {
         dot-setup-computer 6>$null
         $script:terminalSettings | Should -Not -Exist
+    }
+
+    It 'runs dot-setup-claude just before dot-setup-vscode' {
+        dot-setup-computer 6>$null
+        ($log | Select-Object -Last 3 | Select-Object -First 2) -join '|' | Should -BeExactly 'dot-setup-claude|dot-setup-vscode'
+    }
+
+    It 'carries on with the rest of setup when dot-setup-claude fails' {
+        Mock dot-setup-claude { Write-Error 'failed' }
+        dot-setup-computer 6>$null 2>$null
+        ($log | Select-Object -Last 2) -join '|' | Should -BeExactly 'dot-setup-vscode|git config --global init.defaultBranch main'
     }
 
     It 'runs dot-setup-vscode just before the git default branch step' {
