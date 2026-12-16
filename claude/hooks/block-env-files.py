@@ -51,7 +51,7 @@ def main() -> int:
     if hit:
         print(
             "Blocked: reading environment files (.env, .env.*, *.env) "
-            "is not allowed in this project.",
+            "is not allowed.",
             file=sys.stderr,
         )
         return 2

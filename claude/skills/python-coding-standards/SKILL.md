@@ -1,6 +1,6 @@
 ---
 name: python-coding-standards
-description: Coding standards for all Python source in this project - simplicity, separation of concerns, DRY, snake_case file and directory names, type hints, docstrings, comment policy and ordering rules. Use when writing, changing or reviewing non-test Python code.
+description: Coding standards for all Python source - simplicity, separation of concerns, DRY, snake_case file and directory names, type hints, docstrings, comment policy and ordering rules. Use when writing, changing or reviewing non-test Python code.
 ---
 
 # Python coding standards

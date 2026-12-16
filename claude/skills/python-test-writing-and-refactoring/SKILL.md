@@ -95,7 +95,7 @@ Specific rules:
 1. Read the unit under test and its spec. List its inputs, branches, boundaries and error paths before writing any test.
 2. Resolve any unknown intended behaviour with the user.
 3. Write the tests following sections 2-5.
-4. Run `pytest` on the new test file, then the full suite.
+4. Run `pytest` on the new test file, then the full suite, unless the repo's `CLAUDE.md` limits which tests run locally.
 5. A failing test means the code or the test design is wrong against intended behaviour - fix the code or report the defect. Never weaken the test.
 6. Walk the checklist below.
 

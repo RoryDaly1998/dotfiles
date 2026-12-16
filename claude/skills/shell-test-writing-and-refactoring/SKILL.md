@@ -62,7 +62,7 @@ For every function, cover:
 1. Read the function and list its arguments, branches and failure paths before writing any test.
 2. Resolve any unknown intended behaviour with the user.
 3. Write the tests.
-4. Run the new tests, then the full suite for every shell.
+4. Run the new tests, then the full suite for every shell, unless the repo's `CLAUDE.md` limits which tests run locally.
 5. A failing test means the code or the test design is wrong: fix the code or report the defect. Never weaken the test.
 
 ## Example
