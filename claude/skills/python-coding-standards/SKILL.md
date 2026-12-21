@@ -27,8 +27,8 @@ Python source is written to these standards and reviewed against them. Test code
 
 ## Ordering
 
-- Module-level functions in a file are in alphabetical order.
-- Within a class, dunder methods come first (`__init__` first), then the remaining methods in alphabetical order.
+- Module-level functions in a file are grouped public first, then private (names starting with `_`), and each group is in alphabetical order. Alphabetical order ignores the leading underscore.
+- Within a class, dunder methods come first (`__init__` first), then public methods, then private methods (names starting with `_`). Public and private methods are each in alphabetical order, ignoring the leading underscore.
 
 ## Tooling
 
