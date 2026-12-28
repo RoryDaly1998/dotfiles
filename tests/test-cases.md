@@ -82,7 +82,7 @@ if (macOS, Linux) {
 - lets a python template file replace a common template file with the same name
 - appends `templates/python/pyproject.append.toml` to the end of `pyproject.toml`
 - keeps the existing content of `pyproject.toml` when appending
-- runs `uv add --dev ruff ty pytest pytest-mock` inside the new folder
+- runs `uv add --dev ruff ty pytest pytest-mock pytest-cov` inside the new folder
 - finds the templates when run from any folder
 - handles a name containing spaces
 - prints the `->` step messages in order

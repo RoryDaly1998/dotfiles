@@ -7,7 +7,7 @@ My setup for Windows, macOS and Arch Linux. It's a shell profile that adds a set
 ```
 dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
-dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
+dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest, pytest-mock and pytest-cov
 dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
@@ -77,7 +77,7 @@ Read these before you run the commands:
 |---|---|
 | `dot-commit "message"` | `git pull`, `git add .`, `git commit`, `git push` |
 | `dot-venv` | Creates `.venv`, upgrades pip, installs `requirements.txt` if there is one, activates it |
-| `dot-new-python <name>` | `uv init <name>`, moves into the new folder, runs `git init`, copies in `templates/common` and `templates/python`, adds ruff, ty, pytest and pytest-mock as dev dependencies |
+| `dot-new-python <name>` | `uv init <name>`, moves into the new folder, runs `git init`, copies in `templates/common` and `templates/python`, adds ruff, ty, pytest, pytest-mock and pytest-cov as dev dependencies |
 | `dot-new-shell <name>` | Creates the folder, runs `git init`, moves into it and copies in `templates/common` |
 | `dot-publish-repo [-public]` | Runs `git init`, and if the repo has no commits yet, stages everything and commits it as `Initial commit.`. With `-public`, if the project has no `LICENSE`, it then copies in the MIT licence from `templates/public/LICENSE` with the current year filled in, and commits it. Finally it creates a GitHub repo named after the current folder (private unless `-public`), adds it as `origin` and pushes |
 | `dot-python-check` | Runs pytest, ty and ruff in the current project |

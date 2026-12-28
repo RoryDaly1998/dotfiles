@@ -148,7 +148,7 @@ Describe 'dot-help' {
         Get-HelpText | Should -BeExactly @'
 dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
-dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
+dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest, pytest-mock and pytest-cov
 dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
@@ -290,10 +290,10 @@ Describe 'dot-new-python' {
         (Get-Content "$work\demo\pyproject.toml" -Raw).StartsWith("[project]`nname = `"demo`"") | Should -BeTrue
     }
 
-    It 'runs uv add --dev ruff ty pytest pytest-mock inside the new folder' {
+    It 'runs uv add --dev ruff ty pytest pytest-mock pytest-cov inside the new folder' {
         Mock uv { $log.Add("$((Get-Location).Path): uv $args"); $global:LASTEXITCODE = 0 } -ParameterFilter { $args[0] -eq 'add' }
         dot-new-python demo 6>$null
-        $log[-1] | Should -Be "$work\demo: uv add --dev ruff ty pytest pytest-mock"
+        $log[-1] | Should -Be "$work\demo: uv add --dev ruff ty pytest pytest-mock pytest-cov"
     }
 
     It 'handles a name containing spaces' {

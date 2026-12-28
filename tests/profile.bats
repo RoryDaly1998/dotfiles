@@ -5,7 +5,7 @@ arch_apps=(github-cli base-devel camunda-modeler-bin)
 extensions=(anthropic.claude-code ms-python.python github.vscode-github-actions)
 help_list='dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
-dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
+dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest, pytest-mock and pytest-cov
 dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
@@ -363,7 +363,7 @@ setup() {
   [ "$(head -n 2 "$work/demo/pyproject.toml")" = "$(printf '[project]\nname = "demo"')" ]
 }
 
-@test "dot-new-python: runs uv add --dev ruff ty pytest pytest-mock inside the new folder" {
+@test "dot-new-python: runs uv add --dev ruff ty pytest pytest-mock pytest-cov inside the new folder" {
   uv() {
     if [ "$1" = init ]; then mkdir "$2" && touch "$2/pyproject.toml"; fi
     if [ "$1" = add ]; then echo "$PWD: uv $*" >> "$calls"; fi
@@ -371,7 +371,7 @@ setup() {
   git() { :; }
   dot-new-python demo
   run cat "$calls"
-  [ "$output" = "$work/demo: uv add --dev ruff ty pytest pytest-mock" ]
+  [ "$output" = "$work/demo: uv add --dev ruff ty pytest pytest-mock pytest-cov" ]
 }
 
 @test "dot-new-python: handles a name containing spaces" {
@@ -388,7 +388,7 @@ setup() {
   command -v zsh > /dev/null || skip "zsh is not installed"
   run zsh -c 'source "$1"; calls="$2"; uv() { echo "uv $*" >> "$calls"; if [ "$1" = init ]; then mkdir "$2" && touch "$2/pyproject.toml"; fi; }; git() { echo "git $*" >> "$calls"; }; dot-new-python demo' _ "$profile" "$calls"
   run cat "$calls"
-  [ "$output" = "$(printf '%s\n' "uv init demo" "git init" "uv add --dev ruff ty pytest pytest-mock")" ]
+  [ "$output" = "$(printf '%s\n' "uv init demo" "git init" "uv add --dev ruff ty pytest pytest-mock pytest-cov")" ]
 }
 
 @test "dot-new-python: copies templates/common/files in zsh" {

@@ -22,7 +22,7 @@ dot-help() {
   cat <<'LIST'
 dot-commit "message"   Pull, stage all, commit and push
 dot-venv               Create and activate .venv, install requirements.txt if present
-dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest and pytest-mock
+dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest, pytest-mock and pytest-cov
 dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest, ty and ruff in the current project
@@ -57,7 +57,7 @@ dot-new-python() {
   cat "$template/pyproject.append.toml" >> pyproject.toml
 
   echo "-> Installing dev dependencies..."
-  uv add --dev ruff ty pytest pytest-mock
+  uv add --dev ruff ty pytest pytest-mock pytest-cov
 }
 
 
