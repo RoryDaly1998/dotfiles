@@ -1,11 +1,11 @@
 ---
 name: shell-test-writing-and-refactoring
-description: Rules for writing or refactoring tests for PowerShell scripts (Pester 5) and bash/zsh scripts (bats-core) - layout, one group per function, ordering, stubbing every external command, and full coverage. Use only when writing, extending or refactoring tests; not for writing script code.
+description: Rules for writing, refactoring or reviewing tests for PowerShell scripts (Pester 6) and bash/zsh scripts (bats-core) - layout, one group per function, ordering, stubbing every external command, full coverage, and breaking the code safely to check the tests. Use only when writing, extending, refactoring or reviewing tests; not for writing script code.
 ---
 
 # Shell and PowerShell test writing and refactoring
 
-Follow every rule below when writing new tests or refactoring existing ones.
+Follow every rule below when writing new tests, or refactoring or reviewing existing ones.
 
 ## 1. Intended behaviour comes first
 
@@ -15,7 +15,7 @@ Follow every rule below when writing new tests or refactoring existing ones.
 
 ## 2. Layout
 
-- PowerShell scripts are tested with **Pester 5**. bash/zsh scripts are tested with **bats-core**, using plain `[ ... ]` checks rather than the bats-assert library.
+- PowerShell scripts are tested with **Pester 6**. bash/zsh scripts are tested with **bats-core**, using plain `[ ... ]` checks rather than the bats-assert library.
 - Tests live in `tests/` at the repository root and mirror the scripts' paths, one test file per script:
   - `<path>/<name>.ps1` → `tests/<path>/<name>.Tests.ps1`
   - `<path>/<name>.sh` → `tests/<path>/<name>.bats`
@@ -52,18 +52,114 @@ For every function, cover:
 - Every early return and failure path.
 - Every loop with zero, one and many items, where the code allows it.
 
-## 6. Refactoring existing tests
+## 6. Breaking the code to check the tests
+
+Do this when writing, reviewing, merging or removing tests, but not when only renaming or moving them. bats can't measure coverage by itself, so breaks are the main way to find what the tests miss.
+
+**A break can run a real command.** If a break sends the code down another path, it reaches commands that the test never stubbed. For example, a test that fakes macOS stubs `brew`, but breaking the OS check makes the script run the real `sudo apt-get`. So set up §6.1 before the first break, every time.
+
+### 6.1 Make it safe first
+
+1. **Work in a copy outside the project,** never in the project itself.
+2. **List every command the script and its tests can reach,** on every OS path. Sort them into the three kinds below.
+3. **Commands found through `PATH`** (`git`, `curl`, `sudo`, package managers): put a harmless fake of each one in a folder, and put that folder first on `PATH`. A fake writes its name and arguments to a log, does nothing else and exits with 97. A stub inside a test still wins over the fake, so the tests run as usual.
+   - Don't fake the basic file commands that bats needs itself, such as `rm`, `mkdir` and `cat`. See §6.2 for those.
+4. **PowerShell cmdlets that change anything outside `$TestDrive`** (`Install-Module`, `Invoke-WebRequest`, `Set-ItemProperty`): these don't go through `PATH`. In the copy, add a `BeforeAll` at the very top of the test file, outside every `Describe`, that mocks each one to write to the log and `throw`. A mock inside a test still wins over it. It must be `BeforeAll`, because Pester doesn't allow `BeforeEach` there.
+5. **Commands that nothing above stops:** a full path (`/usr/bin/git`), a name with its extension (`git.exe`, which a `.cmd` fake doesn't catch), any command in a script that sets `PATH` itself, or a .NET method that changes something outside the folders in step 6, such as `[Environment]::SetEnvironmentVariable` with `'User'` or `'Machine'`, or `[IO.File]::WriteAllText`. Mock `git.exe` as in step 4. For the others, don't break a function that can reach one unless you are in a throwaway container or virtual machine. Report it instead.
+6. **Use an empty temporary folder as the home folder,** so that a break can't touch real settings files. Set `HOME` for bats, and `USERPROFILE`, `APPDATA` and `LOCALAPPDATA` on Windows, because changing `USERPROFILE` doesn't move the other two. PowerShell reads `USERPROFILE` only when it starts, so set them first and then start a new `pwsh` or `powershell`. The Documents folder doesn't move: `[Environment]::GetFolderPath('MyDocuments')` still gives the real one. Treat a function that writes there like the commands in step 5.
+7. **Prove that the fakes are in use.** From inside a test, check that `type -P git` in bash, or `@(Get-Command git -CommandType Application)[0].Source` in PowerShell, gives the fake. Both ignore stubs, which `command -v` and a plain `Get-Command` don't.
+8. **Run the unbroken tests once with all this in place.** They must pass, and the log must be empty. A line in the log means that a test already runs a real command, so fix that missing stub before going on.
+
+A fake for bats, and for `pwsh` on macOS and Linux, saved once under each command's name and made executable:
+
+```bash
+#!/usr/bin/env bash
+printf '%s %s\n' "${0##*/}" "$*" >> "$FAKE_LOG"
+exit 97
+```
+
+A fake for `pwsh` on Windows, saved as `<command>.cmd`:
+
+```bat
+@echo off
+echo %~n0 %*>>"%FAKE_LOG%"
+exit /b 97
+```
+
+Default mocks at the top of a copied Pester file:
+
+```powershell
+BeforeAll {
+    Mock Install-Module {
+        Add-Content $env:FAKE_LOG 'Install-Module'
+        throw 'real Install-Module reached'
+    }
+}
+```
+
+Running the tests with the fakes:
+
+```bash
+FAKE_LOG="$work/log" HOME="$work/home" PATH="$work/fakes:$PATH" bats -r tests
+```
+
+```powershell
+$env:FAKE_LOG = "$work\log"
+$env:USERPROFILE = "$work\home"
+$env:APPDATA = "$work\home\AppData\Roaming"
+$env:LOCALAPPDATA = "$work\home\AppData\Local"
+$env:PATH = "$work\fakes;$env:PATH"
+pwsh -NoProfile -Command 'Invoke-Pester tests'
+```
+
+### 6.2 Which breaks to make
+
+- **Make one small mistake at a time,** and confirm that a test fails for each: a condition flipped or removed, two steps swapped, an argument dropped or changed, a wrong message or exit code, a failure ignored, a loop that skips or repeats an item. Make at least one for every line, branch, argument and message.
+- **Never break these:**
+  - the name of a command, if the new name isn't faked
+  - a stub, a fake or anything else that keeps the tests safe
+  - a path given to a real command that deletes, moves or writes files, or the check that guards it. With an empty variable, `rm -rf "$dir/"*` deletes everything on the computer. Stub the file command in that test first, or leave the break out and report it.
+- **Give each run a time limit,** because a break can make a loop run forever or a command wait for input.
+
+### 6.3 Judging the result
+
+- **Only a failing test catches a break.** A line in the log doesn't, because it shows only that the break reached an unstubbed command.
+- Check that each break really changes the code and still loads. A script that no longer parses fails every test and proves nothing.
+- Add a case for any mistake that no test catches. If none can be added, because the break changes nothing or no possible input shows it, tell the user which break it is and why.
+- **Before removing a case, make a break aimed at it:** a mistake that this case would catch. Remove the case only if another one catches it too. Changing a case's input or expected value counts as removing the old case. Never skip this because the mistake seems unlikely.
+- **When merging, changing or removing tests, run the same breaks before and after.** Every break caught before must still be caught.
+- **Break each shell's version on its own.** A bats test never makes up for a gap in the Pester tests, or the other way round.
+
+## 7. Refactoring existing tests
 
 - Apply every rule above. Coverage must never go down.
 - Never change an expected value to match the code without confirming the intended behaviour.
 
-## 7. Workflow
+## 8. Reviewing existing tests
+
+- **One agent reviews all the tests for a script,** and both versions if it has a `.sh` and a `.ps1`. Don't split a script's tests between agents.
+- **Never commit, and never change the script.** Report a possible bug with an example, and don't write a test that fits the wrong behaviour.
+- **Build and check every change in a copy,** then copy only the finished test files into the project. First check that nobody has changed them in the meantime.
+- **Follow the repo's `CLAUDE.md` if it limits which tests run locally.** Wherever this section or §6 says to run tests, run only what it allows, and say in the report what was left to CI.
+
+Steps:
+
+1. Run the full suite for every shell, and the linters. Record the results and the number of tests. If a test already fails, stop and report it.
+2. List the intended behaviour of each function from the README, the plan and the comments in the script. Compare the list with the tests, and check every test against every rule in this skill.
+3. **Compare the two versions of the script's tests.** A behaviour tested in one shell but not in the other is a gap, unless the scripts are meant to differ there.
+4. Break the code as in §6 **before changing any test.** Save each break: the file, the old text, the new text and the tests that caught it.
+5. Make the changes, then run every saved break again.
+6. Run the full suite and the linters again, and account for every difference in the number of tests.
+7. Report what was added, changed and removed, with the break that proves each removal. List the breaks caught before and after, the breaks not caught or not run and why, functions with no tests, possible bugs, and questions. Say which shells or tests could not be run on this computer.
+
+## 9. Workflow
 
 1. Read the function and list its arguments, branches and failure paths before writing any test.
 2. Resolve any unknown intended behaviour with the user.
 3. Write the tests.
 4. Run the new tests, then the full suite for every shell, unless the repo's `CLAUDE.md` limits which tests run locally.
 5. A failing test means the code or the test design is wrong: fix the code or report the defect. Never weaken the test.
+6. Break the code to check the tests (§6).
 
 ## Example
 

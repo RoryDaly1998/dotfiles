@@ -9,7 +9,7 @@ Follow every rule below when writing new tests or refactoring existing ones. The
 
 ## 1. Intended behaviour comes first
 
-- Design tests against the **intended** behaviour, taken from the plan, any architecture docs, contracts and the user. Never derive expected values by reading what the current code returns, and never change an expected value to match the code without confirming the intended behaviour.
+- Design tests against the **intended** behaviour, taken from the plan, any architecture docs, contracts, the docstrings in the source and the user. If a docstring and the documentation disagree, ask the user. Never derive expected values by reading what the current code returns, and never change an expected value to match the code without confirming the intended behaviour.
 - Never write a test to fit existing code, and never weaken a test (loosen an assertion, delete a case, widen a tolerance, mark it xfail/skip) so that weak or incorrect code passes. If a test fails because the code is wrong, fix the code or report the defect.
 - If the intended behaviour of any case is unknown or ambiguous, **ask the user** before writing that test. If you cannot ask directly, stop and return the questions.
 
@@ -18,7 +18,7 @@ Follow every rule below when writing new tests or refactoring existing ones. The
 1. Read the unit under test and its spec. List its inputs, branches, boundaries and error paths before writing any test.
 2. Resolve any unknown intended behaviour (§1).
 3. Write the tests following §3 to §7. If the project's `pyproject.toml` has no pytest or coverage settings, add them first (§10).
-4. Run plain `pytest` on the new test file, then the full suite with `pytest --cov`, unless the repo's `CLAUDE.md` limits which tests run locally. If a test fails, follow §1. Close or explain every gap in the coverage (§7).
+4. Run plain `pytest` on the new test file, then the full suite, unless the repo's `CLAUDE.md` limits which tests run locally. If a test fails, follow §1. Measure the coverage, and close or explain every gap (§7).
 5. Break the code to check the tests (§8).
 6. Walk the checklist (§11).
 
@@ -174,7 +174,13 @@ Every function, class and method is fully unit-tested. For each unit, cover:
 - **Every error path**: each `raise`, each `except` branch, each early return, each validation failure. Where two errors could apply to the same input, test which one is raised. Include every error the documentation lists, and errors from Python or a library that reach the caller. If a documented error is not built yet, report it to the user.
 - **Every branch** of every `if`/`match`/loop (zero, one and many iterations).
 
-**100% coverage is required, branches included,** for both the source and the test files, unless there is a good reason for a gap, such as a placeholder for code that is not built yet. Tell the user about each gap and its reason. Never write a test only to raise the number. Coverage shows only that a line ran, not that a test would notice it going wrong, so the breaks in §8 are still needed.
+**The unit tests alone must cover 100% of the source, branches included,** unless there is a good reason for a gap, such as a placeholder for code that is not built yet. Measure each kind of test on its own, because in a full run an integration test can hide a gap in the unit tests:
+
+- **Unit tests:** run `pytest tests/unit --cov` and read only the rows for the source files.
+- **Integration tests,** if there are any: run `pytest tests/integration --cov` and read only the rows for the source files. They don't need to reach 100%, but look into every gap in the code that their scenarios run through.
+- **Test files and helpers:** run the full suite with `pytest --cov` and read their rows. These must be 100% too, because a line that never runs is a mistake or not needed.
+
+Tell the user about each gap and its reason. Never write a test only to raise the number. Coverage shows only that a line ran, not that a test would notice it going wrong, so the breaks in §8 are still needed.
 
 Specific rules:
 
@@ -194,10 +200,12 @@ Specific rules:
 Do this when writing tests for a unit and when merging or removing tests, but not when only renaming or moving them.
 
 - In a copy outside the project, never in the project itself, make one small mistake at a time, such as a dropped argument, a swapped order or `>=` for `>`, and confirm that a test fails for each.
+- **Give each run a time limit,** because a break can make a loop run forever. A break that makes the tests run past the limit counts as caught.
 - Check that each break really changes the code. One that replaces a line with itself, or never runs, proves nothing.
 - Run the breaks against the unit tests and the integration tests separately, because each tree must be complete by itself (§3).
 - Add a case for any mistake that no test catches. If none can be added, because the break changes nothing or no possible input shows it, tell the user which break it is and why.
-- **Before removing a case, make a break aimed at it:** a mistake that this case would catch. Remove the case only if another one catches it too. Breaks you already have don't prove that a case is unnecessary, because none of them may be aimed at it.
+- **Before removing a case, make a break aimed at it:** a mistake that this case would catch. Remove the case only if another one catches it too. Breaks you already have don't prove that a case is unnecessary, because none of them may be aimed at it. Never skip this because the mistake seems unlikely.
+- **Changing a case's input or expected value counts as removing the old case,** so check it in the same way. If no other case covers the old one, keep it and add the new one beside it.
 - **When merging or removing tests, run the same breaks before and after.** Every break caught before must still be caught.
 
 ## 9. Refactoring existing tests
@@ -249,6 +257,6 @@ These are the rules that are easiest to miss. Every other rule still applies.
 - [ ] No duplicate tests or helpers, and every removed case was checked with a break aimed at it.
 - [ ] `helpers.py` is grouped and ordered as in §6.2.
 - [ ] Every documented error is tested, or reported as not built yet.
-- [ ] The full suite was run with `pytest --cov`, and every gap below 100% is explained.
+- [ ] Coverage was measured for each kind of test on its own (§7), and every gap is closed or explained.
 - [ ] Every deliberate break is caught by a test or explained to the user, and no test can pass by luck.
 - [ ] Unit and integration tests were each judged on their own.

@@ -2,7 +2,7 @@
 
 Every test case to write for the functions in `profile.ps1` and `profile.sh`, following the shell test-writing skill.
 
-- `profile.ps1` is tested in `tests/profile.Tests.ps1` (Pester 5) against Windows.
+- `profile.ps1` is tested in `tests/profile.Tests.ps1` (Pester 6) against Windows.
 - `profile.sh` is tested in `tests/profile.bats` (bats-core) against macOS and Linux (Arch), with the OS faked through `uname`, whatever machine the tests run on.
 - Cases outside an `if` block apply to both profiles. Cases inside `if (...) { }` apply only to that operating system.
 - Every external command is stubbed. Nothing installs, upgrades, pushes or changes system settings for real, except the Windows `dot-setup-computer` cases, which write the real user PATH and so run only on GitHub Actions' throwaway machines.
