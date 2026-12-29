@@ -8,6 +8,7 @@ BeforeAll {
     function powershell { }
     function pwsh { }
     function claude { }
+    function codegraph { }
     function rustup { }
     function python { }
     function .venv\Scripts\python.exe { }
@@ -686,6 +687,7 @@ Describe 'dot-setup-claude' {
         $fakeHome = (New-Item -ItemType Directory (Join-Path $TestDrive ([guid]::NewGuid()))).FullName
         Set-Variable HOME $fakeHome -Force
         if ($HOME -ne $fakeHome) { throw 'HOME still points at the real home folder' }
+        Mock codegraph { }
 
         $copy = Copy-Profile
         [IO.File]::WriteAllText("$copy\claude\settings.json", '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]},"permissions":{"allow":["Read","Grep"],"deny":["Write"]}}')
@@ -955,9 +957,51 @@ Describe 'dot-setup-claude' {
         [IO.File]::ReadAllBytes("$HOME\.claude\settings.json")[0] | Should -Be ([byte][char]'{')
     }
 
+    It 'sets up CodeGraph in Claude Code with codegraph install --target claude --location global --yes' {
+        dot-setup-claude 6>$null
+        Should -Invoke codegraph -Times 1 -Exactly -ParameterFilter { "$args" -eq 'install --target claude --location global --yes' }
+    }
+
+    It 'turns off CodeGraph telemetry before setting it up' {
+        $log = [System.Collections.Generic.List[string]]::new()
+        Mock codegraph { $log.Add("codegraph $args") }
+        dot-setup-claude 6>$null
+        ($log -join '|') | Should -Be 'codegraph telemetry off|codegraph install --target claude --location global --yes'
+    }
+
+    It 'sets up CodeGraph after merging the settings' {
+        Mock codegraph { $script:settingsExisted = Test-Path "$HOME\.claude\settings.json" }
+        dot-setup-claude 6>$null
+        $script:settingsExisted | Should -BeTrue
+    }
+
+    It 'does not set up CodeGraph when merging fails' {
+        Set-ExistingSetting '{"model":'
+        dot-setup-claude 6>$null
+        Should -Invoke codegraph -Times 0 -Exactly
+    }
+
+    It 'prints that CodeGraph is not installed when it is missing' {
+        Mock Get-Command { } -ParameterFilter { $Name -eq 'codegraph' }
+        $output = dot-setup-claude 6>&1 | ForEach-Object { "$_" }
+        $output[-1] | Should -BeExactly 'CodeGraph is not installed, so it was not set up in Claude Code. Install it, then run dot-setup-claude again.'
+    }
+
+    It 'does not run codegraph when it is missing' {
+        Mock Get-Command { } -ParameterFilter { $Name -eq 'codegraph' }
+        dot-setup-claude 6>$null
+        Should -Invoke codegraph -Times 0 -Exactly
+    }
+
+    It 'still merges the settings when CodeGraph is missing' {
+        Mock Get-Command { } -ParameterFilter { $Name -eq 'codegraph' }
+        dot-setup-claude 6>$null
+        Get-MergedSetting permissions | Should -BeExactly '{"allow":["Read","Grep"],"deny":["Write"]}'
+    }
+
     It 'prints the step messages in order' {
         $output = dot-setup-claude 6>&1 | ForEach-Object { "$_" }
-        ($output -join "`n") | Should -BeExactly ('-> Copying Claude Code agents...', '-> Copying Claude Code skills...', '-> Copying Claude Code hooks...', '-> Merging Claude Code settings...' -join "`n")
+        ($output -join "`n") | Should -BeExactly ('-> Copying Claude Code agents...', '-> Copying Claude Code skills...', '-> Copying Claude Code hooks...', '-> Merging Claude Code settings...', '-> Turning off CodeGraph telemetry...', '-> Setting up CodeGraph in Claude Code...' -join "`n")
     }
 }
 
@@ -1128,6 +1172,7 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
     It 'runs the <Name> installer from <Url>' -ForEach @(
         @{ Name = 'Claude Code'; Url = 'https://claude.ai/install.ps1' }
         @{ Name = 'uv'; Url = 'https://astral.sh/uv/install.ps1' }
+        @{ Name = 'CodeGraph'; Url = 'https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.ps1' }
     ) {
         dot-setup-computer 6>$null
         Should -Invoke Invoke-Expression -Times 1 -Exactly -ParameterFilter { $Command -eq "# installer from $Url" }
@@ -1295,6 +1340,7 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
                 '-> Installing MSVC C++ build tools (needed by Rust, large download)...'
                 '-> Installing Claude Code CLI...'
                 '-> Installing uv...'
+                '-> Installing CodeGraph...'
                 "-> Adding $script:drawio to PATH..."
                 "-> Adding $script:postgres to PATH..."
                 '-> Reloading PATH so the new commands are found...'
@@ -1460,6 +1506,7 @@ Describe 'dot-upgrade-apps' {
         Mock pwsh { $log.Add("pwsh $args"); $global:LASTEXITCODE = 0 }
         Mock claude { $log.Add("claude $args"); $global:LASTEXITCODE = 0 }
         Mock uv { $log.Add("uv $args"); $global:LASTEXITCODE = 0 }
+        Mock codegraph { $log.Add("codegraph $args"); $global:LASTEXITCODE = 0 }
         Mock rustup { $log.Add("rustup $args"); $global:LASTEXITCODE = 0 }
         Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 0 }
     }
@@ -1494,6 +1541,11 @@ Describe 'dot-upgrade-apps' {
         Should -Invoke uv -Times 1 -Exactly -ParameterFilter { "$args" -eq 'self update' }
     }
 
+    It 'runs codegraph upgrade' {
+        dot-upgrade-apps 6>$null
+        Should -Invoke codegraph -Times 1 -Exactly -ParameterFilter { "$args" -eq 'upgrade' }
+    }
+
     It 'runs rustup update' {
         dot-upgrade-apps 6>$null
         Should -Invoke rustup -Times 1 -Exactly -ParameterFilter { "$args" -eq 'update' }
@@ -1511,7 +1563,7 @@ Describe 'dot-upgrade-apps' {
 
     It 'runs the steps in order, after the package manager upgrade' {
         dot-upgrade-apps 6>$null
-        ($log -notmatch '^(npm|powershell|pwsh) ' -join '|') | Should -Be 'winget upgrade --all --accept-package-agreements --accept-source-agreements|claude update|uv self update|rustup update|uv python upgrade|code --update-extensions'
+        ($log -notmatch '^(npm|powershell|pwsh) ' -join '|') | Should -Be 'winget upgrade --all --accept-package-agreements --accept-source-agreements|claude update|uv self update|codegraph upgrade|rustup update|uv python upgrade|code --update-extensions'
     }
 
     It 'keeps going when a step fails' {
@@ -1521,15 +1573,16 @@ Describe 'dot-upgrade-apps' {
         Mock pwsh { $log.Add("pwsh $args"); $global:LASTEXITCODE = 1 }
         Mock claude { $log.Add("claude $args"); $global:LASTEXITCODE = 1 }
         Mock uv { $log.Add("uv $args"); $global:LASTEXITCODE = 1 }
+        Mock codegraph { $log.Add("codegraph $args"); $global:LASTEXITCODE = 1 }
         Mock rustup { $log.Add("rustup $args"); $global:LASTEXITCODE = 1 }
         Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 1 }
         dot-upgrade-apps 6>$null
-        ($log -join '|') | Should -Be 'winget upgrade --all --accept-package-agreements --accept-source-agreements|npm update -g|powershell -NoProfile -Command Update-Module Pester, PSScriptAnalyzer|pwsh -NoProfile -Command Update-Module Pester, PSScriptAnalyzer|claude update|uv self update|rustup update|uv python upgrade|code --update-extensions'
+        ($log -join '|') | Should -Be 'winget upgrade --all --accept-package-agreements --accept-source-agreements|npm update -g|powershell -NoProfile -Command Update-Module Pester, PSScriptAnalyzer|pwsh -NoProfile -Command Update-Module Pester, PSScriptAnalyzer|claude update|uv self update|codegraph upgrade|rustup update|uv python upgrade|code --update-extensions'
     }
 
     It 'prints the step messages in order' {
         $output = dot-upgrade-apps 6>&1 | ForEach-Object { "$_" }
-        ($output -join "`n") | Should -BeExactly ('-> Upgrading all winget apps...', '-> Upgrading global npm packages...', '-> Upgrading PowerShell modules for PowerShell 5.1 and 7...', '-> Upgrading Claude Code...', '-> Upgrading uv...', '-> Upgrading Rust...', '-> Upgrading Python installed by uv...', '-> Upgrading VS Code extensions...' -join "`n")
+        ($output -join "`n") | Should -BeExactly ('-> Upgrading all winget apps...', '-> Upgrading global npm packages...', '-> Upgrading PowerShell modules for PowerShell 5.1 and 7...', '-> Upgrading Claude Code...', '-> Upgrading uv...', '-> Upgrading CodeGraph...', '-> Upgrading Rust...', '-> Upgrading Python installed by uv...', '-> Upgrading VS Code extensions...' -join "`n")
     }
 }
 

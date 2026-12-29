@@ -240,12 +240,17 @@ The tests write their own short `claude/settings.json`, so editing the real one 
 - keeps every other setting, including deeply nested ones, empty lists and single-item lists
 - leaves `settings.json` the same when run again
 - keeps characters outside ASCII in `settings.json`
+- sets up CodeGraph in Claude Code with `codegraph install --target claude --location global --yes`, after merging the settings
+- turns off CodeGraph telemetry with `codegraph telemetry off` before setting it up
+- does not set up CodeGraph when merging fails
+- prints that CodeGraph is not installed when it is missing, and still merges the settings
 - prints the `->` step messages in order
 
 if (Windows) {
 
 - reads the files from the folder `profile.ps1` was loaded from
 - writes `settings.json` without a byte order mark
+- does not run `codegraph` when it is missing
 
 }
 
@@ -258,6 +263,8 @@ if (macOS, Linux) {
 - returns 1 when `jq` is missing
 - leaves `settings.json` unchanged, and doesn't create it, when `jq` is missing
 - still copies the hook script when `jq` is missing
+- runs CodeGraph as `~/.local/bin/codegraph`, so it works before that folder is on PATH
+- returns 1 when CodeGraph is missing
 - returns 1 when `settings.json` holds broken JSON, nothing, two JSON objects, a list, a string, `null`, an `env`, `hooks` or `permissions` setting that isn't an object, or a permission list that isn't a list
 - returns 1 when the repo's settings aren't valid JSON
 - copies every file in `claude/agents`, `claude/skills` and `claude/hooks` in zsh
@@ -300,6 +307,7 @@ if (Windows) {
 - installs the MSVC C++ build tools with the VCTools workload
 - runs the Claude Code installer from `https://claude.ai/install.ps1`
 - runs the uv installer from `https://astral.sh/uv/install.ps1`
+- runs the CodeGraph installer from `https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.ps1`
 - adds the draw.io folder to the user PATH when it isn't there
 - does not add the draw.io folder again when it is already on the user PATH
 - adds the PostgreSQL 18 `bin` folder to the user PATH when it isn't there
@@ -394,6 +402,7 @@ if (macOS, Linux) {
 
 - runs the Claude Code installer from `https://claude.ai/install.sh`
 - runs the uv installer from `https://astral.sh/uv/install.sh`
+- runs the CodeGraph installer from `https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh`
 - runs `uv python install --default` with `~/.local/bin/uv`, so it works before uv is on PATH
 
 }
@@ -454,6 +463,7 @@ if (macOS, Linux) {
 
 - runs `claude update`
 - runs `uv self update`
+- runs `codegraph upgrade`
 - runs `rustup update`
 - runs `uv python upgrade`
 - runs `code --update-extensions`

@@ -61,10 +61,13 @@ setup() {
   systemctl() { echo "systemctl $*" >> "$calls"; }
   rustup() { echo "rustup $*" >> "$calls"; }
   claude() { echo "claude $*" >> "$calls"; }
+  codegraph() { echo "codegraph $*" >> "$calls"; }
   python3() { echo "python3 $*" >> "$calls"; make_fake_venv; }
   case "$BATS_TEST_DESCRIPTION" in
     "dot-setup-claude: "*)
       settings="$HOME/.claude/settings.json"
+      printf '#!/bin/sh\necho "$0 $*" >> "%s"\n' "$calls" > "$HOME/.local/bin/codegraph"
+      chmod +x "$HOME/.local/bin/codegraph"
       printf '%s\n' '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]},"permissions":{"allow":["Read","Grep"],"deny":["Write"]}}' > "$HOME/dotfiles/claude/settings.json"
       ;;
     "dot-setup-computer: "*)
@@ -1383,9 +1386,50 @@ setup() {
   [ "$(jq -r .model "$settings")" = "$(printf 'caf\303\251')" ]
 }
 
+@test "dot-setup-claude: sets up CodeGraph in Claude Code with ~/.local/bin/codegraph install --target claude --location global --yes" {
+  run dot-setup-claude
+  [ "$(tail -n 1 "$calls")" = "$HOME/.local/bin/codegraph install --target claude --location global --yes" ]
+}
+
+@test "dot-setup-claude: turns off CodeGraph telemetry before setting it up" {
+  run dot-setup-claude
+  [ "$(cat "$calls")" = "$(printf '%s\n' "$HOME/.local/bin/codegraph telemetry off" "$HOME/.local/bin/codegraph install --target claude --location global --yes")" ]
+}
+
+@test "dot-setup-claude: sets up CodeGraph after merging the settings" {
+  printf '#!/bin/sh\n[ -e "%s" ] && echo merged > "%s"\n' "$settings" "$calls" > "$HOME/.local/bin/codegraph"
+  run dot-setup-claude
+  [ "$(cat "$calls")" = "merged" ]
+}
+
+@test "dot-setup-claude: does not set up CodeGraph when merging fails" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":' > "$settings"
+  run dot-setup-claude
+  [ ! -e "$calls" ]
+}
+
+@test "dot-setup-claude: prints that CodeGraph is not installed when it is missing" {
+  rm "$HOME/.local/bin/codegraph"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "CodeGraph is not installed, so it was not set up in Claude Code. Install it, then run dot-setup-claude again." ]
+}
+
+@test "dot-setup-claude: returns 1 when CodeGraph is missing" {
+  rm "$HOME/.local/bin/codegraph"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: still merges the settings when CodeGraph is missing" {
+  rm "$HOME/.local/bin/codegraph"
+  run dot-setup-claude
+  [ "$(jq -c .permissions "$settings")" = '{"allow":["Read","Grep"],"deny":["Write"]}' ]
+}
+
 @test "dot-setup-claude: prints the step messages in order" {
   run dot-setup-claude
-  [ "$output" = "$(printf '%s\n' "-> Copying Claude Code agents..." "-> Copying Claude Code skills..." "-> Copying Claude Code hooks..." "-> Merging Claude Code settings...")" ]
+  [ "$output" = "$(printf '%s\n' "-> Copying Claude Code agents..." "-> Copying Claude Code skills..." "-> Copying Claude Code hooks..." "-> Merging Claude Code settings..." "-> Turning off CodeGraph telemetry..." "-> Setting up CodeGraph in Claude Code...")" ]
 }
 
 @test "dot-setup-claude: copies every file in claude/agents in zsh" {
@@ -1425,7 +1469,7 @@ setup() {
 @test "dot-setup-claude: prints the step messages in order in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   run zsh -c 'source "$1"; dot-setup-claude' _ "$profile"
-  [ "$output" = "$(printf '%s\n' "-> Copying Claude Code agents..." "-> Copying Claude Code skills..." "-> Copying Claude Code hooks..." "-> Merging Claude Code settings...")" ]
+  [ "$output" = "$(printf '%s\n' "-> Copying Claude Code agents..." "-> Copying Claude Code skills..." "-> Copying Claude Code hooks..." "-> Merging Claude Code settings..." "-> Turning off CodeGraph telemetry..." "-> Setting up CodeGraph in Claude Code...")" ]
 }
 
 @test "dot-setup-computer: installs Homebrew when brew isn't found on macOS" {
@@ -1800,6 +1844,20 @@ setup() {
   [ "$output" = "$(printf '%s\n' "curl -LsSf https://astral.sh/uv/install.sh" "sh")" ]
 }
 
+@test "dot-setup-computer: runs the CodeGraph installer from https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh on macOS" {
+  uname() { echo Darwin; }
+  run dot-setup-computer
+  run grep -A1 -Fx "curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh" "$calls"
+  [ "$output" = "$(printf '%s\n' "curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh" "sh")" ]
+}
+
+@test "dot-setup-computer: runs the CodeGraph installer from https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh on Linux" {
+  uname() { echo Linux; }
+  run dot-setup-computer
+  run grep -A1 -Fx "curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh" "$calls"
+  [ "$output" = "$(printf '%s\n' "curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh" "sh")" ]
+}
+
 @test "dot-setup-computer: runs uv python install --default with ~/.local/bin/uv on macOS" {
   uname() { echo Darwin; }
   run dot-setup-computer
@@ -1875,7 +1933,7 @@ setup() {
   run dot-setup-computer
   [ "$output" = "$(
     printf -- '-> Installing %s...\n' "${mac_apps[@]}"
-    printf '%s\n' "-> Putting Postgres on PATH and starting it..." "-> Installing Rust..." "-> Installing Claude Code CLI..." "-> Installing uv..." "-> Installing Python with uv..." "-> Making main the default branch name for new git repos..."
+    printf '%s\n' "-> Putting Postgres on PATH and starting it..." "-> Installing Rust..." "-> Installing Claude Code CLI..." "-> Installing uv..." "-> Installing CodeGraph..." "-> Installing Python with uv..." "-> Making main the default branch name for new git repos..."
   )" ]
 }
 
@@ -1884,7 +1942,7 @@ setup() {
   run dot-setup-computer
   [ "$output" = "$(
     printf -- '-> Installing %s...\n' "${arch_apps[@]}"
-    printf '%s\n' "-> Starting Docker and letting you use it without sudo..." "-> Setting up and starting Postgres..." "-> Installing the stable Rust toolchain..." "-> Installing Claude Code CLI..." "-> Installing uv..." "-> Installing Python with uv..." "-> Making main the default branch name for new git repos..."
+    printf '%s\n' "-> Starting Docker and letting you use it without sudo..." "-> Setting up and starting Postgres..." "-> Installing the stable Rust toolchain..." "-> Installing Claude Code CLI..." "-> Installing uv..." "-> Installing CodeGraph..." "-> Installing Python with uv..." "-> Making main the default branch name for new git repos..."
   )" ]
 }
 
@@ -2355,6 +2413,20 @@ setup() {
   [ "$output" = "1" ]
 }
 
+@test "dot-upgrade-apps: runs codegraph upgrade on macOS" {
+  uname() { echo Darwin; }
+  run dot-upgrade-apps
+  run grep -cFx "codegraph upgrade" "$calls"
+  [ "$output" = "1" ]
+}
+
+@test "dot-upgrade-apps: runs codegraph upgrade on Linux" {
+  uname() { echo Linux; }
+  run dot-upgrade-apps
+  run grep -cFx "codegraph upgrade" "$calls"
+  [ "$output" = "1" ]
+}
+
 @test "dot-upgrade-apps: runs rustup update on macOS" {
   uname() { echo Darwin; }
   run dot-upgrade-apps
@@ -2401,14 +2473,14 @@ setup() {
   uname() { echo Darwin; }
   run dot-upgrade-apps
   run cat "$calls"
-  [ "$output" = "$(printf '%s\n' "brew update" "brew upgrade" "claude update" "uv self update" "rustup update" "uv python upgrade" "code --update-extensions")" ]
+  [ "$output" = "$(printf '%s\n' "brew update" "brew upgrade" "claude update" "uv self update" "codegraph upgrade" "rustup update" "uv python upgrade" "code --update-extensions")" ]
 }
 
 @test "dot-upgrade-apps: runs the steps in order, after the package manager upgrade on Linux" {
   uname() { echo Linux; }
   run dot-upgrade-apps
   run cat "$calls"
-  [ "$output" = "$(printf '%s\n' "yay -Syu" "claude update" "uv self update" "rustup update" "uv python upgrade" "code --update-extensions")" ]
+  [ "$output" = "$(printf '%s\n' "yay -Syu" "claude update" "uv self update" "codegraph upgrade" "rustup update" "uv python upgrade" "code --update-extensions")" ]
 }
 
 @test "dot-upgrade-apps: keeps going when a step fails on macOS" {
@@ -2416,11 +2488,12 @@ setup() {
   brew() { echo "brew $*" >> "$calls"; return 1; }
   claude() { echo "claude $*" >> "$calls"; return 1; }
   uv() { echo "uv $*" >> "$calls"; return 1; }
+  codegraph() { echo "codegraph $*" >> "$calls"; return 1; }
   rustup() { echo "rustup $*" >> "$calls"; return 1; }
   code() { echo "code $*" >> "$calls"; return 1; }
   run dot-upgrade-apps
   run cat "$calls"
-  [ "$output" = "$(printf '%s\n' "brew update" "brew upgrade" "claude update" "uv self update" "rustup update" "uv python upgrade" "code --update-extensions")" ]
+  [ "$output" = "$(printf '%s\n' "brew update" "brew upgrade" "claude update" "uv self update" "codegraph upgrade" "rustup update" "uv python upgrade" "code --update-extensions")" ]
 }
 
 @test "dot-upgrade-apps: keeps going when a step fails on Linux" {
@@ -2428,37 +2501,38 @@ setup() {
   yay() { echo "yay $*" >> "$calls"; return 1; }
   claude() { echo "claude $*" >> "$calls"; return 1; }
   uv() { echo "uv $*" >> "$calls"; return 1; }
+  codegraph() { echo "codegraph $*" >> "$calls"; return 1; }
   rustup() { echo "rustup $*" >> "$calls"; return 1; }
   code() { echo "code $*" >> "$calls"; return 1; }
   run dot-upgrade-apps
   run cat "$calls"
-  [ "$output" = "$(printf '%s\n' "yay -Syu" "claude update" "uv self update" "rustup update" "uv python upgrade" "code --update-extensions")" ]
+  [ "$output" = "$(printf '%s\n' "yay -Syu" "claude update" "uv self update" "codegraph upgrade" "rustup update" "uv python upgrade" "code --update-extensions")" ]
 }
 
 @test "dot-upgrade-apps: prints the step messages in order on macOS" {
   uname() { echo Darwin; }
   run dot-upgrade-apps
-  [ "$output" = "$(printf '%s\n' "-> Upgrading all Homebrew apps..." "-> Upgrading Claude Code..." "-> Upgrading uv..." "-> Upgrading Rust..." "-> Upgrading Python installed by uv..." "-> Upgrading VS Code extensions...")" ]
+  [ "$output" = "$(printf '%s\n' "-> Upgrading all Homebrew apps..." "-> Upgrading Claude Code..." "-> Upgrading uv..." "-> Upgrading CodeGraph..." "-> Upgrading Rust..." "-> Upgrading Python installed by uv..." "-> Upgrading VS Code extensions...")" ]
 }
 
 @test "dot-upgrade-apps: prints the step messages in order on Linux" {
   uname() { echo Linux; }
   run dot-upgrade-apps
-  [ "$output" = "$(printf '%s\n' "-> Upgrading all Arch packages..." "-> Upgrading Claude Code..." "-> Upgrading uv..." "-> Upgrading Rust..." "-> Upgrading Python installed by uv..." "-> Upgrading VS Code extensions...")" ]
+  [ "$output" = "$(printf '%s\n' "-> Upgrading all Arch packages..." "-> Upgrading Claude Code..." "-> Upgrading uv..." "-> Upgrading CodeGraph..." "-> Upgrading Rust..." "-> Upgrading Python installed by uv..." "-> Upgrading VS Code extensions...")" ]
 }
 
 @test "dot-upgrade-apps: runs every upgrade step in order in zsh on macOS" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; dot-upgrade-apps' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Darwin; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; codegraph() { echo "codegraph $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; dot-upgrade-apps' _ "$profile" "$calls"
   run cat "$calls"
-  [ "$output" = "$(printf '%s\n' "brew update" "brew upgrade" "claude update" "uv self update" "rustup update" "uv python upgrade" "code --update-extensions")" ]
+  [ "$output" = "$(printf '%s\n' "brew update" "brew upgrade" "claude update" "uv self update" "codegraph upgrade" "rustup update" "uv python upgrade" "code --update-extensions")" ]
 }
 
 @test "dot-upgrade-apps: runs every upgrade step in order in zsh on Linux" {
   command -v zsh > /dev/null || skip "zsh is not installed"
-  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; dot-upgrade-apps' _ "$profile" "$calls"
+  run zsh -c 'source "$1"; calls="$2"; uname() { echo Linux; }; brew() { echo "brew $*" >> "$calls"; }; yay() { echo "yay $*" >> "$calls"; }; sudo() { echo "sudo $*" >> "$calls"; }; systemctl() { echo "systemctl $*" >> "$calls"; }; rustup() { echo "rustup $*" >> "$calls"; }; claude() { echo "claude $*" >> "$calls"; }; uv() { echo "uv $*" >> "$calls"; }; codegraph() { echo "codegraph $*" >> "$calls"; }; code() { echo "code $*" >> "$calls"; }; curl() { echo "curl $*" >> "$calls"; }; bash() { cat > /dev/null; echo bash "$@" >> "$calls"; }; sh() { cat > /dev/null; echo sh "$@" >> "$calls"; }; dot-upgrade-apps' _ "$profile" "$calls"
   run cat "$calls"
-  [ "$output" = "$(printf '%s\n' "yay -Syu" "claude update" "uv self update" "rustup update" "uv python upgrade" "code --update-extensions")" ]
+  [ "$output" = "$(printf '%s\n' "yay -Syu" "claude update" "uv self update" "codegraph upgrade" "rustup update" "uv python upgrade" "code --update-extensions")" ]
 }
 
 @test "dot-venv: creates .venv in the current folder" {

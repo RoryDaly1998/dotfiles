@@ -189,6 +189,15 @@ function dot-setup-claude {
         return
     }
     [IO.File]::WriteAllText($settingsPath, $json)
+
+    if (-not (Get-Command codegraph -ErrorAction SilentlyContinue)) { Write-Host "CodeGraph is not installed, so it was not set up in Claude Code. Install it, then run dot-setup-claude again." -ForegroundColor Red; return }
+
+    # codegraph install reports the install straight away, unless telemetry is already off.
+    Write-Host "-> Turning off CodeGraph telemetry..." -ForegroundColor Cyan
+    codegraph telemetry off
+
+    Write-Host "-> Setting up CodeGraph in Claude Code..." -ForegroundColor Cyan
+    codegraph install --target claude --location global --yes
 }
 
 
@@ -208,6 +217,9 @@ function dot-setup-computer {
 
     Write-Host "-> Installing uv..." -ForegroundColor Cyan
     irm https://astral.sh/uv/install.ps1 | iex
+
+    Write-Host "-> Installing CodeGraph..." -ForegroundColor Cyan
+    irm https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.ps1 | iex
 
     foreach ($dir in "$env:LOCALAPPDATA\Programs\draw.io", "$env:ProgramFiles\PostgreSQL\18\bin") {
         $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -293,6 +305,9 @@ function dot-upgrade-apps {
 
     Write-Host "-> Upgrading uv..." -ForegroundColor Cyan
     uv self update
+
+    Write-Host "-> Upgrading CodeGraph..." -ForegroundColor Cyan
+    codegraph upgrade
 
     Write-Host "-> Upgrading Rust..." -ForegroundColor Cyan
     rustup update

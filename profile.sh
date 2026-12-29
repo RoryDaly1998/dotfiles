@@ -160,6 +160,15 @@ dot-setup-claude() {
       )
   ')" || { echo "Merging failed, so ~/.claude/settings.json was left unchanged. Check that it and the repo's claude/settings.json hold valid settings, then run dot-setup-claude again."; return 1; }
   printf '%s\n' "$merged" > "$settings"
+
+  if [ ! -x "$HOME/.local/bin/codegraph" ]; then echo "CodeGraph is not installed, so it was not set up in Claude Code. Install it, then run dot-setup-claude again."; return 1; fi
+
+  # codegraph install reports the install straight away, unless telemetry is already off.
+  echo "-> Turning off CodeGraph telemetry..."
+  "$HOME/.local/bin/codegraph" telemetry off
+
+  echo "-> Setting up CodeGraph in Claude Code..."
+  "$HOME/.local/bin/codegraph" install --target claude --location global --yes
 }
 
 
@@ -214,6 +223,9 @@ dot-setup-computer() {
   echo "-> Installing uv..."
   curl -LsSf https://astral.sh/uv/install.sh | sh
 
+  echo "-> Installing CodeGraph..."
+  curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh | sh
+
   echo "-> Installing Python with uv..."
   "$HOME/.local/bin/uv" python install --default
 
@@ -260,6 +272,9 @@ dot-upgrade-apps() {
 
   echo "-> Upgrading uv..."
   uv self update
+
+  echo "-> Upgrading CodeGraph..."
+  codegraph upgrade
 
   echo "-> Upgrading Rust..."
   rustup update
