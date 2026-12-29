@@ -69,7 +69,7 @@ Read these before you run the commands:
 - **`dot-setup-computer` runs installers from the internet.** Homebrew, Rust, Claude Code, uv and CodeGraph are installed with their official one-line scripts (`curl ... | sh` on macOS and Linux, `irm ... | iex` on Windows).
 - **`dot-setup-computer` uses `sudo` on Arch Linux** to start Docker and Postgres, set up the Postgres database folder and add you to the `docker` group.
 - **`dot-setup-claude` changes your Claude Code setup for every project, without asking.** It overwrites agents, skills and hooks in `~/.claude` that have the same name as mine, and adds my settings to `~/.claude/settings.json`. It keeps your other files and settings. `dot-setup-computer` runs it too. These settings then apply in every project:
-  - A hook stops Claude Code reading `.env` files.
+  - A hook stops Claude Code reading `.env` files. If the hook crashes, it blocks every file read and shell command until you fix it.
   - Claude Code can't run git commands that change a repo, such as `commit`, `push`, `checkout` and `reset`.
   - Claude Code runs pytest, ruff, ty and `git diff` without asking. pytest runs the project's own code, so be careful in a repo you don't trust.
   - Claude Code uses [CodeGraph](https://github.com/colbymchenry/codegraph), a code search tool, without asking. Setting it up adds an MCP server, a hook that runs on every prompt and a section in `~/.claude/CLAUDE.md`. It only works in projects where you have run `codegraph init`. Its anonymous usage statistics are turned off each time `dot-setup-claude` runs.
