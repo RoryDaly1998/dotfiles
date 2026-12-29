@@ -221,7 +221,7 @@ The tests write their own short `claude/settings.json`, so editing the real one 
 - leaves `settings.json` unchanged, and doesn't create it, when the hook script is missing
 - creates `settings.json` with the repo's settings when it doesn't exist
 - fills in the repo's settings when `settings.json` is an empty object
-- prints the merge failed message when `settings.json` holds broken JSON, nothing, two JSON objects, a list, a string, `null`, or an `env` or `hooks` setting that isn't an object
+- prints the merge failed message when `settings.json` holds broken JSON, nothing, two JSON objects, a list, a string, `null`, an `env`, `hooks` or `permissions` setting that isn't an object, or a permission list that isn't a list
 - leaves `settings.json` unchanged when it holds any of those
 - prints the merge failed message and leaves `settings.json` unchanged when the repo's settings aren't valid JSON
 - replaces the value of an `env` key the repo sets and keeps the other `env` keys
@@ -232,6 +232,10 @@ The tests write their own short `claude/settings.json`, so editing the real one 
 - keeps the same command registered for another event
 - merges every event, entry and command in the repo's hooks
 - keeps a hook that has no command, such as a prompt hook, when the repo adds one too
+- adds the repo's permission rules after the existing ones
+- does not repeat a permission rule that is already there
+- adds a permission rule that differs from an existing one only in letter case
+- fills in a permission list that is empty or null
 - keeps the existing settings when the repo's settings are an empty object
 - keeps every other setting, including deeply nested ones, empty lists and single-item lists
 - leaves `settings.json` the same when run again
@@ -254,7 +258,7 @@ if (macOS, Linux) {
 - returns 1 when `jq` is missing
 - leaves `settings.json` unchanged, and doesn't create it, when `jq` is missing
 - still copies the hook script when `jq` is missing
-- returns 1 when `settings.json` holds broken JSON, nothing, two JSON objects, a list, a string, `null`, or an `env` or `hooks` setting that isn't an object
+- returns 1 when `settings.json` holds broken JSON, nothing, two JSON objects, a list, a string, `null`, an `env`, `hooks` or `permissions` setting that isn't an object, or a permission list that isn't a list
 - returns 1 when the repo's settings aren't valid JSON
 - copies every file in `claude/agents`, `claude/skills` and `claude/hooks` in zsh
 - merges `settings.json` in zsh

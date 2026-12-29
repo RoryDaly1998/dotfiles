@@ -161,7 +161,7 @@ function dot-setup-claude {
         if (Test-Path $settingsPath) { $settings = [IO.File]::ReadAllText($settingsPath) | ConvertFrom-Json }
         if ($settings -isnot [System.Management.Automation.PSCustomObject]) { throw 'not a JSON object' }
 
-        foreach ($section in 'env', 'hooks') {
+        foreach ($section in 'env', 'hooks', 'permissions') {
             if ($null -eq $settings.$section) { $settings | Add-Member $section ([pscustomobject]@{}) -Force }
             if ($settings.$section -isnot [System.Management.Automation.PSCustomObject]) { throw "$section is not a JSON object" }
         }
@@ -175,6 +175,13 @@ function dot-setup-claude {
                     if ($entry.hooks) { $entry }
                 })
             $settings.hooks | Add-Member $hookEvent.Name ($keptEntries + $hookEvent.Value) -Force
+        }
+        foreach ($list in $repoSettings.permissions.PSObject.Properties) {
+            $rules = $settings.permissions.($list.Name)
+            if ($null -eq $rules) { $rules = @() }
+            if ($rules -isnot [array]) { throw "$($list.Name) is not a list" }
+            $newRules = @($list.Value | Where-Object { $_ -cnotin $rules })
+            $settings.permissions | Add-Member $list.Name ($rules + $newRules) -Force
         }
         $json = $settings | ConvertTo-Json -Depth 100
     } catch {

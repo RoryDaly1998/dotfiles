@@ -65,7 +65,7 @@ setup() {
   case "$BATS_TEST_DESCRIPTION" in
     "dot-setup-claude: "*)
       settings="$HOME/.claude/settings.json"
-      printf '%s\n' '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}' > "$HOME/dotfiles/claude/settings.json"
+      printf '%s\n' '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]},"permissions":{"allow":["Read","Grep"],"deny":["Write"]}}' > "$HOME/dotfiles/claude/settings.json"
       ;;
     "dot-setup-computer: "*)
       dot-setup-claude() { echo "dot-setup-claude" >> "$calls"; }
@@ -1033,7 +1033,7 @@ setup() {
   mkdir -p "$HOME/.claude"
   printf '%s\n' '{}' > "$settings"
   dot-setup-claude
-  [ "$(jq -c . "$settings")" = '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}' ]
+  [ "$(jq -c . "$settings")" = '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]},"permissions":{"allow":["Read","Grep"],"deny":["Write"]}}' ]
 }
 
 @test "dot-setup-claude: prints the merge failed message when settings.json holds broken JSON" {
@@ -1088,6 +1088,20 @@ setup() {
 @test "dot-setup-claude: prints the merge failed message when settings.json holds a hooks setting that isn't an object" {
   mkdir -p "$HOME/.claude"
   printf '%s\n' '{"hooks":["mine"]}' > "$settings"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "$merge_failed" ]
+}
+
+@test "dot-setup-claude: prints the merge failed message when settings.json holds a permissions setting that isn't an object" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"permissions":["mine"]}' > "$settings"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "$merge_failed" ]
+}
+
+@test "dot-setup-claude: prints the merge failed message when settings.json holds a permission list that isn't a list" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"permissions":{"allow":"mine"}}' > "$settings"
   run dot-setup-claude
   [ "${lines[${#lines[@]}-1]}" = "$merge_failed" ]
 }
@@ -1148,6 +1162,20 @@ setup() {
   [ "$status" -eq 1 ]
 }
 
+@test "dot-setup-claude: returns 1 when settings.json holds a permissions setting that isn't an object" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"permissions":["mine"]}' > "$settings"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: returns 1 when settings.json holds a permission list that isn't a list" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"permissions":{"allow":"mine"}}' > "$settings"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
 @test "dot-setup-claude: leaves settings.json unchanged when it holds broken JSON" {
   mkdir -p "$HOME/.claude"
   printf '%s\n' '{"model":' > "$settings"
@@ -1202,6 +1230,20 @@ setup() {
   printf '%s\n' '{"hooks":["mine"]}' > "$settings"
   run dot-setup-claude
   [ "$(cat "$settings")" = '{"hooks":["mine"]}' ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when it holds a permissions setting that isn't an object" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"permissions":["mine"]}' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '{"permissions":["mine"]}' ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when it holds a permission list that isn't a list" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"permissions":{"allow":"mine"}}' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '{"permissions":{"allow":"mine"}}' ]
 }
 
 @test "dot-setup-claude: prints the merge failed message when the repo's settings aren't valid JSON" {
@@ -1282,19 +1324,47 @@ setup() {
   [ "$(jq -c .hooks "$settings")" = '{"PreToolUse":[{"hooks":[{"type":"prompt","prompt":"mine"}]},{"hooks":[{"type":"prompt","prompt":"repo"}]}]}' ]
 }
 
+@test "dot-setup-claude: adds the repo's permission rules after the existing ones" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"permissions":{"allow":["mine"],"deny":["mine"]}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c .permissions "$settings")" = '{"allow":["mine","Read","Grep"],"deny":["mine","Write"]}' ]
+}
+
+@test "dot-setup-claude: does not repeat a permission rule that is already there" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"permissions":{"allow":["Grep","mine"],"deny":["Write"]}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c .permissions "$settings")" = '{"allow":["Grep","mine","Read"],"deny":["Write"]}' ]
+}
+
+@test "dot-setup-claude: adds a permission rule that differs from an existing one only in letter case" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"permissions":{"allow":["read","Grep"],"deny":["Write"]}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c .permissions "$settings")" = '{"allow":["read","Grep","Read"],"deny":["Write"]}' ]
+}
+
+@test "dot-setup-claude: fills in a permission list that is empty or null" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"permissions":{"allow":[],"deny":null}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c .permissions "$settings")" = '{"allow":["Read","Grep"],"deny":["Write"]}' ]
+}
+
 @test "dot-setup-claude: keeps the existing settings when the repo's settings are an empty object" {
   printf '%s\n' '{}' > "$HOME/dotfiles/claude/settings.json"
   mkdir -p "$HOME/.claude"
   printf '%s\n' '{"model":"mine"}' > "$settings"
   dot-setup-claude
-  [ "$(jq -c . "$settings")" = '{"model":"mine","env":{},"hooks":{}}' ]
+  [ "$(jq -c . "$settings")" = '{"model":"mine","env":{},"hooks":{},"permissions":{}}' ]
 }
 
 @test "dot-setup-claude: keeps every other setting, including deeply nested ones, empty lists and single-item lists" {
   mkdir -p "$HOME/.claude"
-  printf '%s\n' '{"model":"mine","permissions":{"allow":["Read"],"deny":[]},"deep":{"a":{"b":{"c":{"d":{"e":[["f"]]}}}}},"on":true,"none":null,"env":{"ONE":"1","TWO":"2"},"hooks":{}}' > "$settings"
+  printf '%s\n' '{"model":"mine","permissions":{"ask":[],"additionalDirectories":["mine"],"allow":["Read","Grep"],"deny":["Write"]},"deep":{"a":{"b":{"c":{"d":{"e":[["f"]]}}}}},"on":true,"none":null,"env":{"ONE":"1","TWO":"2"},"hooks":{}}' > "$settings"
   dot-setup-claude
-  [ "$(jq -c . "$settings")" = '{"model":"mine","permissions":{"allow":["Read"],"deny":[]},"deep":{"a":{"b":{"c":{"d":{"e":[["f"]]}}}}},"on":true,"none":null,"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}' ]
+  [ "$(jq -c . "$settings")" = '{"model":"mine","permissions":{"ask":[],"additionalDirectories":["mine"],"allow":["Read","Grep"],"deny":["Write"]},"deep":{"a":{"b":{"c":{"d":{"e":[["f"]]}}}}},"on":true,"none":null,"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}' ]
 }
 
 @test "dot-setup-claude: leaves settings.json the same when run again" {
@@ -1341,7 +1411,7 @@ setup() {
   mkdir -p "$HOME/.claude"
   printf '%s\n' '{"model":"mine","env":{"ONE":"old"},"hooks":{"PreToolUse":[{"matcher":"Old","hooks":[{"type":"command","command":"repo-hook"}]}]}}' > "$settings"
   run zsh -c 'source "$1"; dot-setup-claude' _ "$profile"
-  [ "$(jq -c . "$settings")" = '{"model":"mine","env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}' ]
+  [ "$(jq -c . "$settings")" = '{"model":"mine","env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]},"permissions":{"allow":["Read","Grep"],"deny":["Write"]}}' ]
 }
 
 @test "dot-setup-claude: leaves settings.json unchanged when it isn't valid JSON in zsh" {

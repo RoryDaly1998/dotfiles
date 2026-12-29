@@ -144,6 +144,7 @@ dot-setup-claude() {
     if map(type) == ["object"] then .[0] else error("not a JSON object") end
     | .env += ($repo[0].env // {})
     | .hooks += {}
+    | .permissions += {}
     | reduce ($repo[0].hooks // {} | to_entries[]) as $event (.;
         [$event.value[].hooks[].command | values] as $commands
         | .hooks[$event.key] = (
@@ -152,6 +153,10 @@ dot-setup-claude() {
               | map(select(.hooks != [])))
             + $event.value
           )
+      )
+    | reduce ($repo[0].permissions // {} | to_entries[]) as $list (.;
+        (.permissions[$list.key] // []) as $rules
+        | .permissions[$list.key] = $rules + ($list.value - $rules)
       )
   ')" || { echo "Merging failed, so ~/.claude/settings.json was left unchanged. Check that it and the repo's claude/settings.json hold valid settings, then run dot-setup-claude again."; return 1; }
   printf '%s\n' "$merged" > "$settings"

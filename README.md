@@ -68,7 +68,10 @@ Read these before you run the commands:
 - **`dot-publish-repo` doesn't ask first.** In a repo with no commits yet, it stages every file in the folder (`git add .`) and commits it, then pushes it to GitHub straight away, publicly with `-public`.
 - **`dot-setup-computer` runs installers from the internet.** Homebrew, Rust, Claude Code and uv are installed with their official one-line scripts (`curl ... | sh` on macOS and Linux, `irm ... | iex` on Windows).
 - **`dot-setup-computer` uses `sudo` on Arch Linux** to start Docker and Postgres, set up the Postgres database folder and add you to the `docker` group.
-- **`dot-setup-claude` changes your Claude Code setup for every project, without asking.** It overwrites agents, skills and hooks in `~/.claude` that have the same name as mine, and adds my settings to `~/.claude/settings.json`. It keeps your other files and settings. One of the settings is a hook that stops Claude Code reading `.env` files in every project. `dot-setup-computer` runs it too.
+- **`dot-setup-claude` changes your Claude Code setup for every project, without asking.** It overwrites agents, skills and hooks in `~/.claude` that have the same name as mine, and adds my settings to `~/.claude/settings.json`. It keeps your other files and settings. `dot-setup-computer` runs it too. These settings then apply in every project:
+  - A hook stops Claude Code reading `.env` files.
+  - Claude Code can't run git commands that change a repo, such as `commit`, `push`, `checkout` and `reset`.
+  - Claude Code runs pytest, ruff, ty and `git diff` without asking. pytest runs the project's own code, so be careful in a repo you don't trust.
 - **`dot-setup-vscode` replaces your VS Code settings without asking.** It overwrites them with `vscode/settings.json`. `dot-setup-computer` runs it too.
 
 ## Commands

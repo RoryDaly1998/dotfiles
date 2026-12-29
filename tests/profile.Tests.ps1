@@ -688,7 +688,7 @@ Describe 'dot-setup-claude' {
         if ($HOME -ne $fakeHome) { throw 'HOME still points at the real home folder' }
 
         $copy = Copy-Profile
-        [IO.File]::WriteAllText("$copy\claude\settings.json", '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}')
+        [IO.File]::WriteAllText("$copy\claude\settings.json", '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]},"permissions":{"allow":["Read","Grep"],"deny":["Write"]}}')
         . "$copy\profile.ps1"
     }
 
@@ -798,7 +798,7 @@ Describe 'dot-setup-claude' {
     It "fills in the repo's settings when settings.json is an empty object" {
         Set-ExistingSetting '{}'
         dot-setup-claude 6>$null
-        Get-MergedSetting | Should -BeExactly '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}'
+        Get-MergedSetting | Should -BeExactly '{"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]},"permissions":{"allow":["Read","Grep"],"deny":["Write"]}}'
     }
 
     It 'prints the merge failed message when settings.json holds <Description>' -ForEach @(
@@ -810,6 +810,8 @@ Describe 'dot-setup-claude' {
         @{ Description = 'null'; Json = 'null' }
         @{ Description = "an env setting that isn't an object"; Json = '{"env":["mine"]}' }
         @{ Description = "a hooks setting that isn't an object"; Json = '{"hooks":["mine"]}' }
+        @{ Description = "a permissions setting that isn't an object"; Json = '{"permissions":["mine"]}' }
+        @{ Description = "a permission list that isn't a list"; Json = '{"permissions":{"allow":"mine"}}' }
     ) {
         Set-ExistingSetting $Json
         $output = dot-setup-claude 6>&1 | ForEach-Object { "$_" }
@@ -825,6 +827,8 @@ Describe 'dot-setup-claude' {
         @{ Description = 'null'; Json = 'null' }
         @{ Description = "an env setting that isn't an object"; Json = '{"env":["mine"]}' }
         @{ Description = "a hooks setting that isn't an object"; Json = '{"hooks":["mine"]}' }
+        @{ Description = "a permissions setting that isn't an object"; Json = '{"permissions":["mine"]}' }
+        @{ Description = "a permission list that isn't a list"; Json = '{"permissions":{"allow":"mine"}}' }
     ) {
         Set-ExistingSetting $Json
         dot-setup-claude 6>$null
@@ -894,17 +898,41 @@ Describe 'dot-setup-claude' {
         Get-MergedSetting hooks | Should -BeExactly '{"PreToolUse":[{"hooks":[{"type":"prompt","prompt":"mine"}]},{"hooks":[{"type":"prompt","prompt":"repo"}]}]}'
     }
 
+    It "adds the repo's permission rules after the existing ones" {
+        Set-ExistingSetting '{"permissions":{"allow":["mine"],"deny":["mine"]}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting permissions | Should -BeExactly '{"allow":["mine","Read","Grep"],"deny":["mine","Write"]}'
+    }
+
+    It 'does not repeat a permission rule that is already there' {
+        Set-ExistingSetting '{"permissions":{"allow":["Grep","mine"],"deny":["Write"]}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting permissions | Should -BeExactly '{"allow":["Grep","mine","Read"],"deny":["Write"]}'
+    }
+
+    It 'adds a permission rule that differs from an existing one only in letter case' {
+        Set-ExistingSetting '{"permissions":{"allow":["read","Grep"],"deny":["Write"]}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting permissions | Should -BeExactly '{"allow":["read","Grep","Read"],"deny":["Write"]}'
+    }
+
+    It 'fills in a permission list that is empty or null' {
+        Set-ExistingSetting '{"permissions":{"allow":[],"deny":null}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting permissions | Should -BeExactly '{"allow":["Read","Grep"],"deny":["Write"]}'
+    }
+
     It "keeps the existing settings when the repo's settings are an empty object" {
         [IO.File]::WriteAllText("$copy\claude\settings.json", '{}')
         Set-ExistingSetting '{"model":"mine"}'
         dot-setup-claude 6>$null
-        Get-MergedSetting | Should -BeExactly '{"model":"mine","env":{},"hooks":{}}'
+        Get-MergedSetting | Should -BeExactly '{"model":"mine","env":{},"hooks":{},"permissions":{}}'
     }
 
     It 'keeps every other setting, including deeply nested ones, empty lists and single-item lists' {
-        Set-ExistingSetting '{"model":"mine","permissions":{"allow":["Read"],"deny":[]},"deep":{"a":{"b":{"c":{"d":{"e":[["f"]]}}}}},"on":true,"none":null,"env":{"ONE":"1","TWO":"2"},"hooks":{}}'
+        Set-ExistingSetting '{"model":"mine","permissions":{"ask":[],"additionalDirectories":["mine"],"allow":["Read","Grep"],"deny":["Write"]},"deep":{"a":{"b":{"c":{"d":{"e":[["f"]]}}}}},"on":true,"none":null,"env":{"ONE":"1","TWO":"2"},"hooks":{}}'
         dot-setup-claude 6>$null
-        Get-MergedSetting | Should -BeExactly '{"model":"mine","permissions":{"allow":["Read"],"deny":[]},"deep":{"a":{"b":{"c":{"d":{"e":[["f"]]}}}}},"on":true,"none":null,"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}'
+        Get-MergedSetting | Should -BeExactly '{"model":"mine","permissions":{"ask":[],"additionalDirectories":["mine"],"allow":["Read","Grep"],"deny":["Write"]},"deep":{"a":{"b":{"c":{"d":{"e":[["f"]]}}}}},"on":true,"none":null,"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}'
     }
 
     It 'leaves settings.json the same when run again' {
