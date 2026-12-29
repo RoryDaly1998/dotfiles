@@ -530,6 +530,11 @@ setup() {
   [ -f "$work/my project/.gitignore" ]
 }
 
+@test "dot-new-shell: handles a name containing square brackets" {
+  dot-new-shell "[demo]"
+  [ -f "$work/[demo]/.gitignore" ]
+}
+
 @test "dot-new-shell: prints the step messages in order" {
   run dot-new-shell demo
   [ "$output" = "$(printf '%s\n' "-> Creating folder demo..." "-> Moving into demo..." "-> Running git init..." "-> Copying template files...")" ]
@@ -1493,6 +1498,12 @@ setup() {
 @test "dot-setup-claude: turns off CodeGraph telemetry before setting it up" {
   run dot-setup-claude
   [ "$(cat "$calls")" = "$(printf '%s\n' "$HOME/.local/bin/codegraph telemetry off" "$HOME/.local/bin/codegraph install --target claude --location global --yes")" ]
+}
+
+@test "dot-setup-claude: still sets up CodeGraph when turning off its telemetry fails" {
+  printf '#!/bin/sh\necho "$0 $*" >> "%s"\n[ "$1" != telemetry ]\n' "$calls" > "$HOME/.local/bin/codegraph"
+  run dot-setup-claude
+  [ "$(tail -n 1 "$calls")" = "$HOME/.local/bin/codegraph install --target claude --location global --yes" ]
 }
 
 @test "dot-setup-claude: sets up CodeGraph in Claude Code with ~/.local/bin/codegraph install --target claude --location global --yes" {

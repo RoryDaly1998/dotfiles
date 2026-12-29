@@ -54,7 +54,7 @@ function dot-new-python {
     if ($LASTEXITCODE -ne 0) { return }
 
     Write-Host "-> Moving into $Name..." -ForegroundColor Cyan
-    Set-Location $Name
+    Set-Location -LiteralPath $Name -ErrorAction Stop
 
     Write-Host "-> Running git init..." -ForegroundColor Cyan
     git init
@@ -81,7 +81,7 @@ function dot-new-shell {
     New-Item -ItemType Directory $Name -ErrorAction Stop | Out-Null
 
     Write-Host "-> Moving into $Name..." -ForegroundColor Cyan
-    Set-Location $Name
+    Set-Location -LiteralPath $Name -ErrorAction Stop
 
     Write-Host "-> Running git init..." -ForegroundColor Cyan
     git init

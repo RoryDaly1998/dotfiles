@@ -76,6 +76,7 @@ if (macOS, Linux) {
 - runs `uv init <name>`
 - does not move, run `git init`, copy or install anything when `uv init` fails
 - moves into the new `<name>` folder
+- does not run `git init` or copy anything when it can't move into the new folder
 - runs `git init` inside the new folder
 - copies every file in `templates/common/files`, including hidden files such as `.gitignore` and `.gitattributes`
 - copies nested folders from `templates/common/files`
@@ -93,6 +94,7 @@ if (Windows) {
 - refuses to run without a name and runs no command
 - reads the templates from the folder `profile.ps1` was loaded from
 - copies files with the Hidden attribute from `templates/common/files` and `templates/python/files`
+- stops with an error when it can't move into the new folder
 
 }
 
@@ -102,7 +104,7 @@ if (macOS, Linux) {
 - returns 1 when no name is given
 - runs no command when no name is given
 - returns 1 when `uv init` fails
-- returns 1, and doesn't run `git init` or copy anything, when it can't move into the new folder
+- returns 1 when it can't move into the new folder
 - reads the templates from `~/dotfiles`
 - creates the project in zsh: runs `uv init`, `git init`, copies both templates and runs `uv add`
 
@@ -113,11 +115,13 @@ if (macOS, Linux) {
 - creates the `<name>` folder
 - does not run `git init` or copy anything when the folder already exists
 - moves into the new folder
+- does not run `git init` or copy anything when it can't move into the new folder
 - runs `git init` inside the new folder
 - copies every file in `templates/common/files`, including hidden files
 - copies nested folders from `templates/common/files`
 - finds the templates when run from any folder
 - handles a name containing spaces
+- handles a name containing square brackets
 - prints the `->` step messages in order
 
 if (Windows) {
@@ -126,6 +130,7 @@ if (Windows) {
 - stops with an error when the folder already exists
 - reads the templates from the folder `profile.ps1` was loaded from
 - copies files with the Hidden attribute from `templates/common/files`
+- stops with an error when it can't move into the new folder
 
 }
 
@@ -135,7 +140,7 @@ if (macOS, Linux) {
 - returns 1 when no name is given
 - creates nothing when no name is given
 - returns 1 when the folder already exists
-- returns 1, and doesn't run `git init` or copy anything, when it can't move into the new folder
+- returns 1 when it can't move into the new folder
 - reads the templates from `~/dotfiles`
 - creates the project in zsh: creates the folder, runs `git init` and copies the common template
 
@@ -252,6 +257,7 @@ The tests write their own short `claude/settings.json`, so editing the real one 
 - does not set up CodeGraph when merging fails
 - prints that CodeGraph is not installed when it is missing, and still merges the settings
 - turns off CodeGraph telemetry with `codegraph telemetry off` before setting it up
+- still sets up CodeGraph when turning off its telemetry fails
 - sets up CodeGraph in Claude Code with `codegraph install --target claude --location global --yes`, after merging the settings
 - prints the `->` step messages in order
 

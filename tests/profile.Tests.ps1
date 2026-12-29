@@ -243,6 +243,23 @@ Describe 'dot-new-python' {
         (Get-Location).Path | Should -Be "$work\demo"
     }
 
+    It "stops with an error when it can't move into the new folder" {
+        Mock uv { $global:LASTEXITCODE = 0 } -ParameterFilter { $args[0] -eq 'init' }
+        { dot-new-python demo 6>$null } | Should -Throw -ErrorId 'PathNotFound,Microsoft.PowerShell.Commands.SetLocationCommand'
+    }
+
+    It "does not run git init when it can't move into the new folder" {
+        Mock uv { $global:LASTEXITCODE = 0 } -ParameterFilter { $args[0] -eq 'init' }
+        try { dot-new-python demo 6>$null } catch { Write-Verbose "dot-new-python stopped: $_" }
+        Should -Invoke git -Times 0 -Exactly
+    }
+
+    It "does not copy anything when it can't move into the new folder" {
+        Mock uv { $global:LASTEXITCODE = 0 } -ParameterFilter { $args[0] -eq 'init' }
+        try { dot-new-python demo 6>$null } catch { Write-Verbose "dot-new-python stopped: $_" }
+        Get-ChildItem $work -Force | Should -BeNullOrEmpty
+    }
+
     It 'runs git init inside the new folder' {
         dot-new-python demo 6>$null
         $log[1] | Should -BeExactly "$work\demo: git init"
@@ -383,6 +400,23 @@ Describe 'dot-new-shell' {
         (Get-Location).Path | Should -Be "$work\demo"
     }
 
+    It "stops with an error when it can't move into the new folder" {
+        Mock New-Item { }
+        { dot-new-shell demo 6>$null } | Should -Throw -ErrorId 'PathNotFound,Microsoft.PowerShell.Commands.SetLocationCommand'
+    }
+
+    It "does not run git init when it can't move into the new folder" {
+        Mock New-Item { }
+        try { dot-new-shell demo 6>$null } catch { Write-Verbose "dot-new-shell stopped: $_" }
+        Should -Invoke git -Times 0 -Exactly
+    }
+
+    It "does not copy anything when it can't move into the new folder" {
+        Mock New-Item { }
+        try { dot-new-shell demo 6>$null } catch { Write-Verbose "dot-new-shell stopped: $_" }
+        Get-ChildItem $work -Force | Should -BeNullOrEmpty
+    }
+
     It 'runs git init inside the new folder' {
         dot-new-shell demo 6>$null
         $log[0] | Should -BeExactly "$work\demo: git init"
@@ -426,6 +460,11 @@ Describe 'dot-new-shell' {
     It 'handles a name containing spaces' {
         dot-new-shell 'my project' 6>$null
         "$work\my project\.gitignore" | Should -Exist
+    }
+
+    It 'handles a name containing square brackets' {
+        dot-new-shell '[demo]' 6>$null
+        Test-Path -LiteralPath "$work\[demo]\.gitignore" | Should -BeTrue
     }
 
     It 'prints the step messages in order' {
@@ -1061,6 +1100,12 @@ Describe 'dot-setup-claude' {
         Mock codegraph { $log.Add("codegraph $args") }
         dot-setup-claude 6>$null
         ($log -join '|') | Should -BeExactly 'codegraph telemetry off|codegraph install --target claude --location global --yes'
+    }
+
+    It 'still sets up CodeGraph when turning off its telemetry fails' {
+        Mock codegraph { $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'telemetry' }
+        dot-setup-claude 6>$null
+        Should -Invoke codegraph -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'install --target claude --location global --yes' }
     }
 
     It 'sets up CodeGraph in Claude Code with codegraph install --target claude --location global --yes' {
