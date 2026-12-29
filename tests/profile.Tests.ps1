@@ -39,7 +39,7 @@ Describe 'dot-view' {
 
     It 'opens the dotfiles repo in VS Code' {
         dot-view
-        Should -Invoke code -Times 1 -Exactly -ParameterFilter { "$args" -eq "$HOME\dotfiles" }
+        Should -Invoke code -Times 1 -Exactly -ParameterFilter { "$args" -ceq "$HOME\dotfiles" }
     }
 }
 
@@ -72,7 +72,7 @@ Describe 'dot-commit' {
 
     It 'runs git pull first' {
         dot-commit 'message' 6>$null
-        $log[0] | Should -Be 'git pull'
+        $log[0] | Should -BeExactly 'git pull'
     }
 
     It 'prints Git pull failed. Aborting. when git pull fails' {
@@ -93,18 +93,18 @@ Describe 'dot-commit' {
 
     It 'runs git add . after the pull' {
         dot-commit 'message' 6>$null
-        ($log[0..1] -join '|') | Should -Be 'git pull|git add .'
+        ($log[0..1] -join '|') | Should -BeExactly 'git pull|git add .'
     }
 
     It 'runs git commit -m with the message after staging' {
         dot-commit 'message' 6>$null
-        ($log[1..2] -join '|') | Should -Be 'git add .|git commit -m message'
+        ($log[1..2] -join '|') | Should -BeExactly 'git add .|git commit -m message'
     }
 
     It 'passes a message containing spaces and quotes to git commit unchanged' {
         $message = "fix the `"quoted`"  bug's   spacing"
         dot-commit $message 6>$null
-        Should -Invoke git -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'commit' -and $args[1] -eq '-m' -and $args[2] -ceq $message }
+        Should -Invoke git -Times 1 -Exactly -ParameterFilter { $args[0] -ceq 'commit' -and $args[1] -ceq '-m' -and $args[2] -ceq $message }
     }
 
     It 'prints Git commit failed or nothing to commit. Aborting. when git commit fails' {
@@ -121,7 +121,7 @@ Describe 'dot-commit' {
 
     It 'runs git push after the commit' {
         dot-commit 'message' 6>$null
-        ($log[2..3] -join '|') | Should -Be 'git commit -m message|git push'
+        ($log[2..3] -join '|') | Should -BeExactly 'git commit -m message|git push'
     }
 
     It 'prints the four step messages in order, with the message in the commit step' {
@@ -211,7 +211,7 @@ Describe 'dot-new-python' {
 
     It 'runs uv init with the name' {
         dot-new-python demo 6>$null
-        $log[0] | Should -Be 'uv init demo'
+        $log[0] | Should -BeExactly 'uv init demo'
     }
 
     It 'does not move into the folder when uv init fails' {
@@ -245,12 +245,28 @@ Describe 'dot-new-python' {
 
     It 'runs git init inside the new folder' {
         dot-new-python demo 6>$null
-        $log[1] | Should -Be "$work\demo: git init"
+        $log[1] | Should -BeExactly "$work\demo: git init"
     }
 
     It 'copies every file in templates\common\files, including hidden files' {
         dot-new-python demo 6>$null
         Get-UncopiedFile "$repo\templates\common\files" "$work\demo" | Should -BeNullOrEmpty
+    }
+
+    It 'copies nested folders from templates\common\files' {
+        $copy = Copy-Profile
+        New-Item -ItemType File -Force "$copy\templates\common\files\some\folder\marker.txt" | Out-Null
+        . "$copy\profile.ps1"
+        dot-new-python demo 6>$null
+        "$work\demo\some\folder\marker.txt" | Should -Exist
+    }
+
+    It 'copies a file with the Hidden attribute from templates\common\files' {
+        $copy = Copy-Profile
+        (New-Item -ItemType File "$copy\templates\common\files\marker.txt").Attributes = 'Hidden'
+        . "$copy\profile.ps1"
+        dot-new-python demo 6>$null
+        "$work\demo\marker.txt" | Should -Exist
     }
 
     It 'reads the templates from the folder profile.ps1 was loaded from' {
@@ -270,6 +286,14 @@ Describe 'dot-new-python' {
     It 'copies every file in templates\python\files, including hidden files and nested folders' {
         dot-new-python demo 6>$null
         Get-UncopiedFile "$repo\templates\python\files" "$work\demo" | Should -BeNullOrEmpty
+    }
+
+    It 'copies a file with the Hidden attribute from templates\python\files' {
+        $copy = Copy-Profile
+        (New-Item -ItemType File "$copy\templates\python\files\marker.txt").Attributes = 'Hidden'
+        . "$copy\profile.ps1"
+        dot-new-python demo 6>$null
+        "$work\demo\marker.txt" | Should -Exist
     }
 
     It 'lets a python template file replace a common template file with the same name' {
@@ -294,7 +318,7 @@ Describe 'dot-new-python' {
     It 'runs uv add --dev ruff ty pytest pytest-mock pytest-cov inside the new folder' {
         Mock uv { $log.Add("$((Get-Location).Path): uv $args"); $global:LASTEXITCODE = 0 } -ParameterFilter { $args[0] -eq 'add' }
         dot-new-python demo 6>$null
-        $log[-1] | Should -Be "$work\demo: uv add --dev ruff ty pytest pytest-mock pytest-cov"
+        $log[-1] | Should -BeExactly "$work\demo: uv add --dev ruff ty pytest pytest-mock pytest-cov"
     }
 
     It 'handles a name containing spaces' {
@@ -361,12 +385,28 @@ Describe 'dot-new-shell' {
 
     It 'runs git init inside the new folder' {
         dot-new-shell demo 6>$null
-        $log[0] | Should -Be "$work\demo: git init"
+        $log[0] | Should -BeExactly "$work\demo: git init"
     }
 
     It 'copies every file in templates\common\files, including hidden files' {
         dot-new-shell demo 6>$null
         Get-UncopiedFile "$repo\templates\common\files" "$work\demo" | Should -BeNullOrEmpty
+    }
+
+    It 'copies nested folders from templates\common\files' {
+        $copy = Copy-Profile
+        New-Item -ItemType File -Force "$copy\templates\common\files\some\folder\marker.txt" | Out-Null
+        . "$copy\profile.ps1"
+        dot-new-shell demo 6>$null
+        "$work\demo\some\folder\marker.txt" | Should -Exist
+    }
+
+    It 'copies a file with the Hidden attribute from templates\common\files' {
+        $copy = Copy-Profile
+        (New-Item -ItemType File "$copy\templates\common\files\marker.txt").Attributes = 'Hidden'
+        . "$copy\profile.ps1"
+        dot-new-shell demo 6>$null
+        "$work\demo\marker.txt" | Should -Exist
     }
 
     It 'reads the templates from the folder profile.ps1 was loaded from' {
@@ -418,6 +458,12 @@ Describe 'dot-publish-repo' {
         Should -Invoke gh -Times 1 -Exactly -ParameterFilter { $args[2] -ceq 'my repo' }
     }
 
+    It 'keeps the letter case of the folder name' {
+        Set-Location (New-Item -ItemType Directory 'MyRepo').FullName
+        dot-publish-repo 6>$null
+        Should -Invoke gh -Times 1 -Exactly -ParameterFilter { $args[2] -ceq 'MyRepo' }
+    }
+
     It 'creates a private repo by default' {
         dot-publish-repo 6>$null
         Should -Invoke gh -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'repo create work --source=. --private --push' }
@@ -443,6 +489,11 @@ Describe 'dot-publish-repo' {
         ($log[0..1] -join '|') | Should -BeExactly 'git init|git rev-parse --verify --quiet HEAD'
     }
 
+    It 'does not print the commit hash when the repo already has commits' {
+        Mock git { $global:LASTEXITCODE = 0; 'abc123' } -ParameterFilter { $args[0] -eq 'rev-parse' }
+        dot-publish-repo 6>&1 | ForEach-Object { "$_" } | Should -Not -Contain 'abc123'
+    }
+
     It 'does not make an initial commit when the repo already has commits' {
         dot-publish-repo 6>$null
         Should -Invoke git -Times 0 -Exactly -ParameterFilter { $args[0] -in 'add', 'commit' }
@@ -457,7 +508,7 @@ Describe 'dot-publish-repo' {
     It 'passes Initial commit. to git commit as one argument' {
         Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[0] -eq 'rev-parse' }
         dot-publish-repo 6>$null
-        Should -Invoke git -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'commit' -and $args[1] -eq '-m' -and $args[2] -ceq 'Initial commit.' }
+        Should -Invoke git -Times 1 -Exactly -ParameterFilter { $args[0] -ceq 'commit' -and $args[1] -ceq '-m' -and $args[2] -ceq 'Initial commit.' }
     }
 
     It 'prints Git commit failed. Aborting. when the initial commit fails' {
@@ -504,8 +555,9 @@ Describe 'dot-publish-repo' {
         $copy = Copy-Profile
         [IO.File]::WriteAllText("$copy\templates\public\LICENSE", "MIT License`n`nCopyright (c) [year] Someone`n`nLast line`n")
         . "$copy\profile.ps1"
+        Mock Get-Date { [datetime]'2031-05-01' }
         dot-publish-repo -public 6>$null
-        [IO.File]::ReadAllText("$work\LICENSE") | Should -BeExactly "MIT License`n`nCopyright (c) $((Get-Date).Year) Someone`n`nLast line`n"
+        [IO.File]::ReadAllText("$work\LICENSE") | Should -BeExactly "MIT License`n`nCopyright (c) 2031 Someone`n`nLast line`n"
     }
 
     It 'leaves no [year] placeholder in the copied licence' {
@@ -553,7 +605,7 @@ Describe 'dot-publish-repo' {
 
     It 'passes Add MIT licence to git commit as one argument' {
         dot-publish-repo -public 6>$null
-        Should -Invoke git -Times 1 -Exactly -ParameterFilter { $args[0] -eq 'commit' -and $args[1] -eq '-m' -and $args[2] -ceq 'Add MIT licence' }
+        Should -Invoke git -Times 1 -Exactly -ParameterFilter { $args[0] -ceq 'commit' -and $args[1] -ceq '-m' -and $args[2] -ceq 'Add MIT licence' }
     }
 
     It 'prints Git commit failed. Aborting. when git commit fails' {
@@ -626,22 +678,22 @@ Describe 'dot-python-check' {
 
     It 'runs uv run pytest --cov first' {
         dot-python-check 6>$null
-        $log[0] | Should -Be 'uv run pytest --cov'
+        $log[0] | Should -BeExactly 'uv run pytest --cov'
     }
 
     It 'runs uv run ty check second' {
         dot-python-check 6>$null
-        $log[1] | Should -Be 'uv run ty check'
+        $log[1] | Should -BeExactly 'uv run ty check'
     }
 
     It 'runs uv run ruff check third' {
         dot-python-check 6>$null
-        $log[2] | Should -Be 'uv run ruff check'
+        $log[2] | Should -BeExactly 'uv run ruff check'
     }
 
     It 'runs uv run ruff format --check fourth' {
         dot-python-check 6>$null
-        $log[3] | Should -Be 'uv run ruff format --check'
+        $log[3] | Should -BeExactly 'uv run ruff format --check'
     }
 
     It 'still runs the later checks when <Check> fails' -ForEach @(
@@ -651,7 +703,7 @@ Describe 'dot-python-check' {
     ) {
         Mock uv { $log.Add("uv $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { "$args" -eq "run $Check" }
         dot-python-check 6>$null
-        ($log -join '|') | Should -Be 'uv run pytest --cov|uv run ty check|uv run ruff check|uv run ruff format --check'
+        ($log -join '|') | Should -BeExactly 'uv run pytest --cov|uv run ty check|uv run ruff check|uv run ruff format --check'
     }
 
     It 'prints the four step messages in order' {
@@ -714,6 +766,16 @@ Describe 'dot-setup-claude' {
     ) {
         dot-setup-claude 6>$null
         Get-UncopiedFile "$repo\claude\$Name" "$HOME\.claude\$Name" | Should -BeNullOrEmpty
+    }
+
+    It 'copies a file with the Hidden attribute from claude\<Name>' -ForEach @(
+        @{ Name = 'agents' }
+        @{ Name = 'skills' }
+        @{ Name = 'hooks' }
+    ) {
+        (New-Item -ItemType File "$copy\claude\$Name\marker.md").Attributes = 'Hidden'
+        dot-setup-claude 6>$null
+        "$HOME\.claude\$Name\marker.md" | Should -Exist
     }
 
     It 'reads the files from the folder profile.ps1 was loaded from' {
@@ -874,6 +936,12 @@ Describe 'dot-setup-claude' {
         Get-MergedSetting hooks | Should -BeExactly '{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}'
     }
 
+    It "keeps a hook whose command differs from the repo's only in letter case" {
+        Set-ExistingSetting '{"hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"Repo-Hook"}]}]}}'
+        dot-setup-claude 6>$null
+        Get-MergedSetting hooks | Should -BeExactly '{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"Repo-Hook"}]},{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}'
+    }
+
     It 'keeps another command that shares an entry with the replaced command' {
         Set-ExistingSetting '{"hooks":{"PreToolUse":[{"matcher":"Old","hooks":[{"type":"command","command":"repo-hook"},{"type":"command","command":"mine"}]}]}}'
         dot-setup-claude 6>$null
@@ -937,6 +1005,13 @@ Describe 'dot-setup-claude' {
         Get-MergedSetting | Should -BeExactly '{"model":"mine","permissions":{"ask":[],"additionalDirectories":["mine"],"allow":["Read","Grep"],"deny":["Write"]},"deep":{"a":{"b":{"c":{"d":{"e":[["f"]]}}}}},"on":true,"none":null,"env":{"ONE":"1","TWO":"2"},"hooks":{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}}'
     }
 
+    It 'keeps settings nested 90 levels deep' {
+        $nested = '{"a":' * 89 + '1' + '}' * 89
+        Set-ExistingSetting "{`"a`":$nested}"
+        dot-setup-claude 6>$null
+        Get-MergedSetting a | Should -BeExactly $nested
+    }
+
     It 'leaves settings.json the same when run again' {
         Set-ExistingSetting '{"model":"mine","hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"mine"}]}]}}'
         dot-setup-claude 6>$null
@@ -955,24 +1030,6 @@ Describe 'dot-setup-claude' {
     It 'writes settings.json without a byte order mark' {
         dot-setup-claude 6>$null
         [IO.File]::ReadAllBytes("$HOME\.claude\settings.json")[0] | Should -Be ([byte][char]'{')
-    }
-
-    It 'sets up CodeGraph in Claude Code with codegraph install --target claude --location global --yes' {
-        dot-setup-claude 6>$null
-        Should -Invoke codegraph -Times 1 -Exactly -ParameterFilter { "$args" -eq 'install --target claude --location global --yes' }
-    }
-
-    It 'turns off CodeGraph telemetry before setting it up' {
-        $log = [System.Collections.Generic.List[string]]::new()
-        Mock codegraph { $log.Add("codegraph $args") }
-        dot-setup-claude 6>$null
-        ($log -join '|') | Should -Be 'codegraph telemetry off|codegraph install --target claude --location global --yes'
-    }
-
-    It 'sets up CodeGraph after merging the settings' {
-        Mock codegraph { $script:settingsExisted = Test-Path "$HOME\.claude\settings.json" }
-        dot-setup-claude 6>$null
-        $script:settingsExisted | Should -BeTrue
     }
 
     It 'does not set up CodeGraph when merging fails' {
@@ -997,6 +1054,24 @@ Describe 'dot-setup-claude' {
         Mock Get-Command { } -ParameterFilter { $Name -eq 'codegraph' }
         dot-setup-claude 6>$null
         Get-MergedSetting permissions | Should -BeExactly '{"allow":["Read","Grep"],"deny":["Write"]}'
+    }
+
+    It 'turns off CodeGraph telemetry before setting it up' {
+        $log = [System.Collections.Generic.List[string]]::new()
+        Mock codegraph { $log.Add("codegraph $args") }
+        dot-setup-claude 6>$null
+        ($log -join '|') | Should -BeExactly 'codegraph telemetry off|codegraph install --target claude --location global --yes'
+    }
+
+    It 'sets up CodeGraph in Claude Code with codegraph install --target claude --location global --yes' {
+        dot-setup-claude 6>$null
+        Should -Invoke codegraph -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'install --target claude --location global --yes' }
+    }
+
+    It 'sets up CodeGraph after merging the settings' {
+        Mock codegraph { $script:settingsExisted = Test-Path "$HOME\.claude\settings.json" }
+        dot-setup-claude 6>$null
+        $script:settingsExisted | Should -BeTrue
     }
 
     It 'prints the step messages in order' {
@@ -1064,7 +1139,7 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         Mock New-Item { Microsoft.PowerShell.Management\New-Item -ItemType Directory -Force (Split-Path $fakeProfile) } -ParameterFilter { "$Path" -eq (Split-Path $pwshProfile) }
         Mock Test-Path { Microsoft.PowerShell.Management\Test-Path @PesterBoundParameters }
         Mock Test-Path { Microsoft.PowerShell.Management\Test-Path $fakeProfile } -ParameterFilter { "$Path" -eq $pwshProfile }
-        Mock Select-String { Microsoft.PowerShell.Utility\Select-String -Path $fakeProfile -Pattern $Pattern -SimpleMatch -Quiet }
+        Mock Select-String { $PesterBoundParameters.Path = $fakeProfile; Microsoft.PowerShell.Utility\Select-String @PesterBoundParameters }
         Mock Add-Content { Microsoft.PowerShell.Management\Add-Content $fakeProfile $Value }
         Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 0 }
 
@@ -1166,7 +1241,7 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
 
     It 'installs the MSVC C++ build tools with the VCTools workload' {
         dot-setup-computer 6>$null
-        Should -Invoke winget -Times 1 -Exactly -ParameterFilter { ($args -join '|') -eq 'install|--id|Microsoft.VisualStudio.BuildTools|--exact|--accept-package-agreements|--accept-source-agreements|--override|--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended' }
+        Should -Invoke winget -Times 1 -Exactly -ParameterFilter { ($args -join '|') -ceq 'install|--id|Microsoft.VisualStudio.BuildTools|--exact|--accept-package-agreements|--accept-source-agreements|--override|--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended' }
     }
 
     It 'runs the <Name> installer from <Url>' -ForEach @(
@@ -1175,7 +1250,7 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         @{ Name = 'CodeGraph'; Url = 'https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.ps1' }
     ) {
         dot-setup-computer 6>$null
-        Should -Invoke Invoke-Expression -Times 1 -Exactly -ParameterFilter { $Command -eq "# installer from $Url" }
+        Should -Invoke Invoke-Expression -Times 1 -Exactly -ParameterFilter { $Command -ceq "# installer from $Url" }
     }
 
     It "adds the <Name> folder to the user PATH when it isn't there" -ForEach @(
@@ -1220,27 +1295,27 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
 
     It 'runs rustup default stable' {
         dot-setup-computer 6>$null
-        Should -Invoke rustup -Times 1 -Exactly -ParameterFilter { "$args" -eq 'default stable' }
+        Should -Invoke rustup -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'default stable' }
     }
 
     It 'runs uv python install --default' {
         dot-setup-computer 6>$null
-        Should -Invoke uv -Times 1 -Exactly -ParameterFilter { "$args" -eq 'python install --default' }
+        Should -Invoke uv -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'python install --default' }
     }
 
     It 'runs npm install -g bats' {
         dot-setup-computer 6>$null
-        Should -Invoke npm -Times 1 -Exactly -ParameterFilter { "$args" -eq 'install -g bats' }
+        Should -Invoke npm -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'install -g bats' }
     }
 
     It 'installs the NuGet package provider in PowerShell 5.1' {
         dot-setup-computer 6>$null
-        Should -Invoke powershell -Times 1 -Exactly -ParameterFilter { "$args" -eq '-NoProfile -Command Install-PackageProvider -Name NuGet -Scope CurrentUser -Force' }
+        Should -Invoke powershell -Times 1 -Exactly -ParameterFilter { "$args" -ceq '-NoProfile -Command Install-PackageProvider -Name NuGet -Scope CurrentUser -Force' }
     }
 
     It 'installs the NuGet provider before installing any module' {
         dot-setup-computer 6>$null
-        ($log -match '^(powershell|pwsh) ')[0] | Should -Be 'powershell -NoProfile -Command Install-PackageProvider -Name NuGet -Scope CurrentUser -Force'
+        ($log -match '^(powershell|pwsh) ')[0] | Should -BeExactly 'powershell -NoProfile -Command Install-PackageProvider -Name NuGet -Scope CurrentUser -Force'
     }
 
     It 'installs <Module> in PowerShell <Version>' -ForEach @(
@@ -1250,12 +1325,12 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         @{ Module = 'PSScriptAnalyzer'; Version = '7'; Shell = 'pwsh' }
     ) {
         dot-setup-computer 6>$null
-        Should -Invoke $Shell -Times 1 -Exactly -ParameterFilter { "$args" -eq "-NoProfile -Command Install-Module $Module -Scope CurrentUser -Force -SkipPublisherCheck" }
+        Should -Invoke $Shell -Times 1 -Exactly -ParameterFilter { "$args" -ceq "-NoProfile -Command Install-Module $Module -Scope CurrentUser -Force -SkipPublisherCheck" }
     }
 
     It "writes the dotfiles line to PowerShell 7's current user, all hosts profile" {
         dot-setup-computer 6>$null
-        Should -Invoke Add-Content -Times 1 -Exactly -ParameterFilter { "$Path" -eq $pwshProfile }
+        Should -Invoke Add-Content -Times 1 -Exactly -ParameterFilter { "$Path" -ceq $pwshProfile }
     }
 
     It "creates the PowerShell 7 profile folder when it doesn't exist" {
@@ -1332,6 +1407,29 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         $log | Should -Contain 'git config --global init.defaultBranch main'
     }
 
+    It 'runs every step in order' {
+        Mock Invoke-Expression { $log.Add($Command) }
+        dot-setup-computer 6>$null
+        $log -join "`n" | Should -BeExactly (@(
+                $script:apps | ForEach-Object { "winget install --id $_ --exact --accept-package-agreements --accept-source-agreements" }
+                'winget install --id Microsoft.VisualStudio.BuildTools --exact --accept-package-agreements --accept-source-agreements --override --quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
+                '# installer from https://claude.ai/install.ps1'
+                '# installer from https://astral.sh/uv/install.ps1'
+                '# installer from https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.ps1'
+                'rustup default stable'
+                'uv python install --default'
+                'npm install -g bats'
+                'powershell -NoProfile -Command Install-PackageProvider -Name NuGet -Scope CurrentUser -Force'
+                foreach ($module in 'Pester', 'PSScriptAnalyzer') {
+                    "powershell -NoProfile -Command Install-Module $module -Scope CurrentUser -Force -SkipPublisherCheck"
+                    "pwsh -NoProfile -Command Install-Module $module -Scope CurrentUser -Force -SkipPublisherCheck"
+                }
+                'dot-setup-claude'
+                'dot-setup-vscode'
+                'git config --global init.defaultBranch main'
+            ) -join "`n")
+    }
+
     It 'prints the step messages in order' {
         New-TerminalSetting
         $output = dot-setup-computer 6>&1 | ForEach-Object { "$_" }
@@ -1385,7 +1483,7 @@ Describe 'dot-setup-vscode' {
 
     It 'installs every VS Code extension in vscode\extensions.txt with code --install-extension <id>, in order' {
         dot-setup-vscode 6>$null
-        ($log -like 'code *') -join '|' | Should -Be (($script:extensions | ForEach-Object { "code --install-extension $_" }) -join '|')
+        ($log -like 'code *') -join '|' | Should -BeExactly (($script:extensions | ForEach-Object { "code --install-extension $_" }) -join '|')
     }
 
     It 'installs the only VS Code extension when vscode\extensions.txt has one line' {
@@ -1462,7 +1560,7 @@ Describe 'dot-setup-vscode' {
     It 'keeps installing the remaining extensions when one fails' {
         Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { $args[1] -eq 'anthropic.claude-code' }
         dot-setup-vscode 6>$null
-        ($log -like 'code *') -join '|' | Should -Be (($script:extensions | ForEach-Object { "code --install-extension $_" }) -join '|')
+        ($log -like 'code *') -join '|' | Should -BeExactly (($script:extensions | ForEach-Object { "code --install-extension $_" }) -join '|')
     }
 
     It "creates the VS Code user settings folder when it doesn't exist" {
@@ -1513,57 +1611,57 @@ Describe 'dot-upgrade-apps' {
 
     It 'runs winget upgrade --all --accept-package-agreements --accept-source-agreements first' {
         dot-upgrade-apps 6>$null
-        $log[0] | Should -Be 'winget upgrade --all --accept-package-agreements --accept-source-agreements'
+        $log[0] | Should -BeExactly 'winget upgrade --all --accept-package-agreements --accept-source-agreements'
     }
 
     It 'runs npm update -g' {
         dot-upgrade-apps 6>$null
-        Should -Invoke npm -Times 1 -Exactly -ParameterFilter { "$args" -eq 'update -g' }
+        Should -Invoke npm -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'update -g' }
     }
 
     It 'updates Pester and PSScriptAnalyzer in PowerShell 5.1' {
         dot-upgrade-apps 6>$null
-        Should -Invoke powershell -Times 1 -Exactly -ParameterFilter { "$args" -eq '-NoProfile -Command Update-Module Pester, PSScriptAnalyzer' }
+        Should -Invoke powershell -Times 1 -Exactly -ParameterFilter { "$args" -ceq '-NoProfile -Command Update-Module Pester, PSScriptAnalyzer' }
     }
 
     It 'updates Pester and PSScriptAnalyzer in PowerShell 7' {
         dot-upgrade-apps 6>$null
-        Should -Invoke pwsh -Times 1 -Exactly -ParameterFilter { "$args" -eq '-NoProfile -Command Update-Module Pester, PSScriptAnalyzer' }
+        Should -Invoke pwsh -Times 1 -Exactly -ParameterFilter { "$args" -ceq '-NoProfile -Command Update-Module Pester, PSScriptAnalyzer' }
     }
 
     It 'runs claude update' {
         dot-upgrade-apps 6>$null
-        Should -Invoke claude -Times 1 -Exactly -ParameterFilter { "$args" -eq 'update' }
+        Should -Invoke claude -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'update' }
     }
 
     It 'runs uv self update' {
         dot-upgrade-apps 6>$null
-        Should -Invoke uv -Times 1 -Exactly -ParameterFilter { "$args" -eq 'self update' }
+        Should -Invoke uv -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'self update' }
     }
 
     It 'runs codegraph upgrade' {
         dot-upgrade-apps 6>$null
-        Should -Invoke codegraph -Times 1 -Exactly -ParameterFilter { "$args" -eq 'upgrade' }
+        Should -Invoke codegraph -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'upgrade' }
     }
 
     It 'runs rustup update' {
         dot-upgrade-apps 6>$null
-        Should -Invoke rustup -Times 1 -Exactly -ParameterFilter { "$args" -eq 'update' }
+        Should -Invoke rustup -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'update' }
     }
 
     It 'runs uv python upgrade' {
         dot-upgrade-apps 6>$null
-        Should -Invoke uv -Times 1 -Exactly -ParameterFilter { "$args" -eq 'python upgrade' }
+        Should -Invoke uv -Times 1 -Exactly -ParameterFilter { "$args" -ceq 'python upgrade' }
     }
 
     It 'runs code --update-extensions' {
         dot-upgrade-apps 6>$null
-        Should -Invoke code -Times 1 -Exactly -ParameterFilter { "$args" -eq '--update-extensions' }
+        Should -Invoke code -Times 1 -Exactly -ParameterFilter { "$args" -ceq '--update-extensions' }
     }
 
     It 'runs the steps in order, after the package manager upgrade' {
         dot-upgrade-apps 6>$null
-        ($log -notmatch '^(npm|powershell|pwsh) ' -join '|') | Should -Be 'winget upgrade --all --accept-package-agreements --accept-source-agreements|claude update|uv self update|codegraph upgrade|rustup update|uv python upgrade|code --update-extensions'
+        ($log -notmatch '^(npm|powershell|pwsh) ' -join '|') | Should -BeExactly 'winget upgrade --all --accept-package-agreements --accept-source-agreements|claude update|uv self update|codegraph upgrade|rustup update|uv python upgrade|code --update-extensions'
     }
 
     It 'keeps going when a step fails' {
@@ -1577,7 +1675,7 @@ Describe 'dot-upgrade-apps' {
         Mock rustup { $log.Add("rustup $args"); $global:LASTEXITCODE = 1 }
         Mock code { $log.Add("code $args"); $global:LASTEXITCODE = 1 }
         dot-upgrade-apps 6>$null
-        ($log -join '|') | Should -Be 'winget upgrade --all --accept-package-agreements --accept-source-agreements|npm update -g|powershell -NoProfile -Command Update-Module Pester, PSScriptAnalyzer|pwsh -NoProfile -Command Update-Module Pester, PSScriptAnalyzer|claude update|uv self update|codegraph upgrade|rustup update|uv python upgrade|code --update-extensions'
+        ($log -join '|') | Should -BeExactly 'winget upgrade --all --accept-package-agreements --accept-source-agreements|npm update -g|powershell -NoProfile -Command Update-Module Pester, PSScriptAnalyzer|pwsh -NoProfile -Command Update-Module Pester, PSScriptAnalyzer|claude update|uv self update|codegraph upgrade|rustup update|uv python upgrade|code --update-extensions'
     }
 
     It 'prints the step messages in order' {
@@ -1612,12 +1710,12 @@ Describe 'dot-venv' {
     It 'creates .venv in the current folder' {
         Mock python { $log.Add("$((Get-Location).Path): python $args"); New-FakeVenv; $global:LASTEXITCODE = 0 }
         dot-venv 6>$null
-        $log[0] | Should -Be "$work`: python -m venv .venv"
+        $log[0] | Should -BeExactly "$work`: python -m venv .venv"
     }
 
     It 'creates .venv with python -m venv .venv' {
         dot-venv 6>$null
-        Should -Invoke python -Times 1 -Exactly -ParameterFilter { "$args" -eq '-m venv .venv' }
+        Should -Invoke python -Times 1 -Exactly -ParameterFilter { "$args" -ceq '-m venv .venv' }
     }
 
     It 'prints Failed to create virtual environment. when creating it fails' {
@@ -1648,18 +1746,18 @@ Describe 'dot-venv' {
     It 'uses .venv\Scripts\python.exe' {
         Set-Content requirements.txt ''
         dot-venv 6>$null
-        Should -Invoke .venv\Scripts\python.exe -Times 2 -Exactly -ParameterFilter { $args[0] -eq '-m' -and $args[1] -eq 'pip' }
+        Should -Invoke .venv\Scripts\python.exe -Times 2 -Exactly -ParameterFilter { $args[0] -ceq '-m' -and $args[1] -ceq 'pip' }
     }
 
     It 'upgrades pip quietly with the .venv Python' {
         dot-venv 6>$null
-        Should -Invoke .venv\Scripts\python.exe -Times 1 -Exactly -ParameterFilter { "$args" -eq '-m pip install --upgrade pip --quiet' }
+        Should -Invoke .venv\Scripts\python.exe -Times 1 -Exactly -ParameterFilter { "$args" -ceq '-m pip install --upgrade pip --quiet' }
     }
 
     It 'installs requirements.txt with the .venv Python when it exists' {
         Set-Content requirements.txt ''
         dot-venv 6>$null
-        Should -Invoke .venv\Scripts\python.exe -Times 1 -Exactly -ParameterFilter { "$args" -eq '-m pip install -r requirements.txt' }
+        Should -Invoke .venv\Scripts\python.exe -Times 1 -Exactly -ParameterFilter { "$args" -ceq '-m pip install -r requirements.txt' }
     }
 
     It "prints No requirements.txt found. Skipping package installation. when it doesn't exist" {
@@ -1679,7 +1777,7 @@ Describe 'dot-venv' {
 
     It 'activates with .venv\Scripts\Activate.ps1' {
         dot-venv 6>$null
-        $log[-1] | Should -Be 'sourced .venv\Scripts\Activate.ps1'
+        $log[-1] | Should -BeExactly 'sourced .venv\Scripts\Activate.ps1'
     }
 
     It 'prints the step messages in order' {

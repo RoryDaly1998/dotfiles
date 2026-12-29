@@ -319,6 +319,25 @@ setup() {
   [ "$PWD" = "$work/demo" ]
 }
 
+@test "dot-new-python: returns 1 when it can't move into the new folder" {
+  uv() { echo "uv $*" >> "$calls"; }
+  run dot-new-python demo
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-new-python: does not run git init when it can't move into the new folder" {
+  uv() { echo "uv $*" >> "$calls"; }
+  run dot-new-python demo
+  run grep -c "^git" "$calls"
+  [ "$output" = "0" ]
+}
+
+@test "dot-new-python: does not copy anything when it can't move into the new folder" {
+  uv() { echo "uv $*" >> "$calls"; }
+  run dot-new-python demo
+  [ -z "$(ls -A "$work")" ]
+}
+
 @test "dot-new-python: runs git init inside the new folder" {
   git() { echo "$PWD: git $*" >> "$calls"; }
   dot-new-python demo
@@ -329,6 +348,13 @@ setup() {
 @test "dot-new-python: copies every file in templates/common/files, including hidden files" {
   dot-new-python demo
   [ -z "$(diff -r "$HOME/dotfiles/templates/common/files" "$work/demo" 2>&1 | grep -v "^Only in $work/demo")" ]
+}
+
+@test "dot-new-python: copies nested folders from templates/common/files" {
+  mkdir -p "$HOME/dotfiles/templates/common/files/some/folder"
+  echo "marker" > "$HOME/dotfiles/templates/common/files/some/folder/marker.txt"
+  dot-new-python demo
+  [ -f "$work/demo/some/folder/marker.txt" ]
 }
 
 @test "dot-new-python: reads the templates from ~/dotfiles" {
@@ -449,6 +475,24 @@ setup() {
   [ "$PWD" = "$work/demo" ]
 }
 
+@test "dot-new-shell: returns 1 when it can't move into the new folder" {
+  mkdir() { :; }
+  run dot-new-shell demo
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-new-shell: does not run git init when it can't move into the new folder" {
+  mkdir() { :; }
+  run dot-new-shell demo
+  [ ! -e "$calls" ]
+}
+
+@test "dot-new-shell: does not copy anything when it can't move into the new folder" {
+  mkdir() { :; }
+  run dot-new-shell demo
+  [ -z "$(ls -A "$work")" ]
+}
+
 @test "dot-new-shell: runs git init inside the new folder" {
   git() { echo "$PWD: git $*" >> "$calls"; }
   dot-new-shell demo
@@ -459,6 +503,13 @@ setup() {
 @test "dot-new-shell: copies every file in templates/common/files, including hidden files" {
   dot-new-shell demo
   [ -z "$(diff -r "$HOME/dotfiles/templates/common/files" "$work/demo" 2>&1 | grep -v "^Only in $work/demo")" ]
+}
+
+@test "dot-new-shell: copies nested folders from templates/common/files" {
+  mkdir -p "$HOME/dotfiles/templates/common/files/some/folder"
+  echo "marker" > "$HOME/dotfiles/templates/common/files/some/folder/marker.txt"
+  dot-new-shell demo
+  [ -f "$work/demo/some/folder/marker.txt" ]
 }
 
 @test "dot-new-shell: reads the templates from ~/dotfiles" {
@@ -515,6 +566,16 @@ setup() {
   [ "$output" = "my repo" ]
 }
 
+@test "dot-publish-repo: keeps the letter case of the folder name" {
+  git() { :; }
+  gh() { echo "$3" >> "$calls"; }
+  mkdir "MyRepo"
+  cd "MyRepo"
+  dot-publish-repo
+  run cat "$calls"
+  [ "$output" = "MyRepo" ]
+}
+
 @test "dot-publish-repo: creates a private repo by default" {
   git() { :; }
   dot-publish-repo
@@ -540,6 +601,13 @@ setup() {
   dot-publish-repo
   run sed -n '1,2p' "$calls"
   [ "$output" = "$(printf 'git init\ngit rev-parse --verify --quiet HEAD')" ]
+}
+
+@test "dot-publish-repo: does not print the commit hash when the repo already has commits" {
+  git() { if [ "$1" = rev-parse ]; then echo abc123; fi; }
+  run dot-publish-repo
+  run grep -c "abc123" <<< "$output"
+  [ "$output" = "0" ]
 }
 
 @test "dot-publish-repo: does not make an initial commit when the repo already has commits" {
@@ -607,8 +675,9 @@ setup() {
 
 @test "dot-publish-repo: replaces [year] with the current year and keeps the rest of the template unchanged" {
   printf 'MIT License\n\nCopyright (c) [year] Someone\n\nLast line\n' > "$HOME/dotfiles/templates/public/LICENSE"
+  date() { if [ "$*" = "+%Y" ]; then echo 2031; else command date "$@"; fi; }
   dot-publish-repo -public
-  printf 'MIT License\n\nCopyright (c) %s Someone\n\nLast line\n' "$(date +%Y)" > "$BATS_TEST_TMPDIR/expected"
+  printf 'MIT License\n\nCopyright (c) 2031 Someone\n\nLast line\n' > "$BATS_TEST_TMPDIR/expected"
   run cmp "$BATS_TEST_TMPDIR/expected" "$work/LICENSE"
   [ "$status" -eq 0 ]
 }
@@ -849,21 +918,24 @@ setup() {
   mkdir -p "$(dirname "$HOME/.claude/agents/developer.md")"
   echo "old" > "$HOME/.claude/agents/developer.md"
   dot-setup-claude
-  cmp "$BATS_TEST_DIRNAME/../claude/agents/developer.md" "$HOME/.claude/agents/developer.md"
+  run cmp "$BATS_TEST_DIRNAME/../claude/agents/developer.md" "$HOME/.claude/agents/developer.md"
+  [ "$status" -eq 0 ]
 }
 
 @test "dot-setup-claude: overwrites skills/documentation-writing/SKILL.md when it already exists" {
   mkdir -p "$(dirname "$HOME/.claude/skills/documentation-writing/SKILL.md")"
   echo "old" > "$HOME/.claude/skills/documentation-writing/SKILL.md"
   dot-setup-claude
-  cmp "$BATS_TEST_DIRNAME/../claude/skills/documentation-writing/SKILL.md" "$HOME/.claude/skills/documentation-writing/SKILL.md"
+  run cmp "$BATS_TEST_DIRNAME/../claude/skills/documentation-writing/SKILL.md" "$HOME/.claude/skills/documentation-writing/SKILL.md"
+  [ "$status" -eq 0 ]
 }
 
 @test "dot-setup-claude: overwrites hooks/block-env-files.py when it already exists" {
   mkdir -p "$(dirname "$HOME/.claude/hooks/block-env-files.py")"
   echo "old" > "$HOME/.claude/hooks/block-env-files.py"
   dot-setup-claude
-  cmp "$BATS_TEST_DIRNAME/../claude/hooks/block-env-files.py" "$HOME/.claude/hooks/block-env-files.py"
+  run cmp "$BATS_TEST_DIRNAME/../claude/hooks/block-env-files.py" "$HOME/.claude/hooks/block-env-files.py"
+  [ "$status" -eq 0 ]
 }
 
 @test "dot-setup-claude: keeps agents/mine.md, which is not in the repo" {
@@ -1297,6 +1369,13 @@ setup() {
   [ "$(jq -c .hooks "$settings")" = '{"PreToolUse":[{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}' ]
 }
 
+@test "dot-setup-claude: keeps a hook whose command differs from the repo's only in letter case" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"Repo-Hook"}]}]}}' > "$settings"
+  dot-setup-claude
+  [ "$(jq -c .hooks "$settings")" = '{"PreToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"Repo-Hook"}]},{"matcher":"Read|Bash","hooks":[{"type":"command","command":"repo-hook"}]}]}' ]
+}
+
 @test "dot-setup-claude: keeps another command that shares an entry with the replaced command" {
   mkdir -p "$HOME/.claude"
   printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Old","hooks":[{"type":"command","command":"repo-hook"},{"type":"command","command":"mine"}]}]}}' > "$settings"
@@ -1386,22 +1465,6 @@ setup() {
   [ "$(jq -r .model "$settings")" = "$(printf 'caf\303\251')" ]
 }
 
-@test "dot-setup-claude: sets up CodeGraph in Claude Code with ~/.local/bin/codegraph install --target claude --location global --yes" {
-  run dot-setup-claude
-  [ "$(tail -n 1 "$calls")" = "$HOME/.local/bin/codegraph install --target claude --location global --yes" ]
-}
-
-@test "dot-setup-claude: turns off CodeGraph telemetry before setting it up" {
-  run dot-setup-claude
-  [ "$(cat "$calls")" = "$(printf '%s\n' "$HOME/.local/bin/codegraph telemetry off" "$HOME/.local/bin/codegraph install --target claude --location global --yes")" ]
-}
-
-@test "dot-setup-claude: sets up CodeGraph after merging the settings" {
-  printf '#!/bin/sh\n[ -e "%s" ] && echo merged > "%s"\n' "$settings" "$calls" > "$HOME/.local/bin/codegraph"
-  run dot-setup-claude
-  [ "$(cat "$calls")" = "merged" ]
-}
-
 @test "dot-setup-claude: does not set up CodeGraph when merging fails" {
   mkdir -p "$HOME/.claude"
   printf '%s\n' '{"model":' > "$settings"
@@ -1425,6 +1488,22 @@ setup() {
   rm "$HOME/.local/bin/codegraph"
   run dot-setup-claude
   [ "$(jq -c .permissions "$settings")" = '{"allow":["Read","Grep"],"deny":["Write"]}' ]
+}
+
+@test "dot-setup-claude: turns off CodeGraph telemetry before setting it up" {
+  run dot-setup-claude
+  [ "$(cat "$calls")" = "$(printf '%s\n' "$HOME/.local/bin/codegraph telemetry off" "$HOME/.local/bin/codegraph install --target claude --location global --yes")" ]
+}
+
+@test "dot-setup-claude: sets up CodeGraph in Claude Code with ~/.local/bin/codegraph install --target claude --location global --yes" {
+  run dot-setup-claude
+  [ "$(tail -n 1 "$calls")" = "$HOME/.local/bin/codegraph install --target claude --location global --yes" ]
+}
+
+@test "dot-setup-claude: sets up CodeGraph after merging the settings" {
+  printf '#!/bin/sh\n[ -e "%s" ] && echo merged > "%s"\n' "$settings" "$calls" > "$HOME/.local/bin/codegraph"
+  run dot-setup-claude
+  [ "$(cat "$calls")" = "merged" ]
 }
 
 @test "dot-setup-claude: prints the step messages in order" {
@@ -1478,6 +1557,13 @@ setup() {
   run dot-setup-computer
   run grep -cFx "curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh" "$calls"
   [ "$output" = "1" ]
+}
+
+@test "dot-setup-computer: prints Installing Homebrew first when brew isn't found on macOS" {
+  uname() { echo Darwin; }
+  command() { if [ "$*" = "-v brew" ]; then return 1; fi; builtin command "$@"; }
+  run dot-setup-computer
+  [ "${lines[0]}" = "-> Installing Homebrew..." ]
 }
 
 @test "dot-setup-computer: adds the Homebrew shellenv line to ~/.zprofile when installing Homebrew on macOS" {
@@ -1919,13 +2005,37 @@ setup() {
 @test "dot-setup-computer: makes main the default branch name with git config --global init.defaultBranch main on macOS" {
   uname() { echo Darwin; }
   run dot-setup-computer
-  grep -qx "git config --global init.defaultBranch main" "$calls"
+  run grep -cFx "git config --global init.defaultBranch main" "$calls"
+  [ "$output" = "1" ]
 }
 
 @test "dot-setup-computer: makes main the default branch name with git config --global init.defaultBranch main on Linux" {
   uname() { echo Linux; }
   run dot-setup-computer
-  grep -qx "git config --global init.defaultBranch main" "$calls"
+  run grep -cFx "git config --global init.defaultBranch main" "$calls"
+  [ "$output" = "1" ]
+}
+
+@test "dot-setup-computer: runs every step in order on macOS" {
+  uname() { echo Darwin; }
+  run dot-setup-computer
+  [ "$(cat "$calls")" = "$(
+    printf 'brew install %s\n' "${mac_apps[@]}"
+    printf '%s\n' "brew link --force postgresql@18" "brew services start postgresql@18" "curl --proto =https --tlsv1.2 -sSf https://sh.rustup.rs" "sh -s -- -y"
+    printf '%s\n' "curl -fsSL https://claude.ai/install.sh" "bash" "curl -LsSf https://astral.sh/uv/install.sh" "sh" "curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh" "sh" "$HOME/.local/bin/uv python install --default" "dot-setup-claude" "dot-setup-vscode" "git config --global init.defaultBranch main"
+  )" ]
+}
+
+@test "dot-setup-computer: runs every step in order on Linux" {
+  uname() { echo Linux; }
+  USER=tester
+  sudo() { echo "sudo $*" >> "$calls"; [ "$1" != test ]; }
+  run dot-setup-computer
+  [ "$(cat "$calls")" = "$(
+    printf 'yay -S --needed --noconfirm %s\n' "${arch_apps[@]}"
+    printf '%s\n' "sudo systemctl enable --now docker" "sudo usermod -aG docker tester" "sudo test -d /var/lib/postgres/data/base" "sudo -u postgres initdb -D /var/lib/postgres/data" "sudo systemctl enable --now postgresql" "rustup default stable"
+    printf '%s\n' "curl -fsSL https://claude.ai/install.sh" "bash" "curl -LsSf https://astral.sh/uv/install.sh" "sh" "curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh" "sh" "$HOME/.local/bin/uv python install --default" "dot-setup-claude" "dot-setup-vscode" "git config --global init.defaultBranch main"
+  )" ]
 }
 
 @test "dot-setup-computer: prints the step messages in order on macOS" {

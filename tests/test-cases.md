@@ -78,6 +78,7 @@ if (macOS, Linux) {
 - moves into the new `<name>` folder
 - runs `git init` inside the new folder
 - copies every file in `templates/common/files`, including hidden files such as `.gitignore` and `.gitattributes`
+- copies nested folders from `templates/common/files`
 - copies every file in `templates/python/files`, including hidden files and nested folders such as `.vscode/settings.json` and `tests/test_main.py`
 - lets a python template file replace a common template file with the same name
 - appends `templates/python/pyproject.append.toml` to the end of `pyproject.toml`
@@ -91,6 +92,7 @@ if (Windows) {
 
 - refuses to run without a name and runs no command
 - reads the templates from the folder `profile.ps1` was loaded from
+- copies files with the Hidden attribute from `templates/common/files` and `templates/python/files`
 
 }
 
@@ -100,6 +102,7 @@ if (macOS, Linux) {
 - returns 1 when no name is given
 - runs no command when no name is given
 - returns 1 when `uv init` fails
+- returns 1, and doesn't run `git init` or copy anything, when it can't move into the new folder
 - reads the templates from `~/dotfiles`
 - creates the project in zsh: runs `uv init`, `git init`, copies both templates and runs `uv add`
 
@@ -112,6 +115,7 @@ if (macOS, Linux) {
 - moves into the new folder
 - runs `git init` inside the new folder
 - copies every file in `templates/common/files`, including hidden files
+- copies nested folders from `templates/common/files`
 - finds the templates when run from any folder
 - handles a name containing spaces
 - prints the `->` step messages in order
@@ -121,6 +125,7 @@ if (Windows) {
 - refuses to run without a name and creates nothing
 - stops with an error when the folder already exists
 - reads the templates from the folder `profile.ps1` was loaded from
+- copies files with the Hidden attribute from `templates/common/files`
 
 }
 
@@ -130,6 +135,7 @@ if (macOS, Linux) {
 - returns 1 when no name is given
 - creates nothing when no name is given
 - returns 1 when the folder already exists
+- returns 1, and doesn't run `git init` or copy anything, when it can't move into the new folder
 - reads the templates from `~/dotfiles`
 - creates the project in zsh: creates the folder, runs `git init` and copies the common template
 
@@ -139,10 +145,12 @@ if (macOS, Linux) {
 
 - names the repo after the current folder
 - passes a folder name containing spaces as one argument
+- keeps the letter case of the folder name
 - creates a private repo by default: `gh repo create <name> --source=. --private --push`
 - creates a private repo when given any other argument
 - runs `git init` first, in the current folder
 - checks for an existing commit with `git rev-parse --verify --quiet HEAD` after `git init`
+- does not print the commit hash when the repo already has commits
 - does not make an initial commit when the repo already has commits
 - runs `git add .` then `git commit -m "Initial commit."` when the repo has no commits, passing the message as one argument
 - prints `Git commit failed. Aborting.` when the initial commit fails
@@ -228,6 +236,7 @@ The tests write their own short `claude/settings.json`, so editing the real one 
 - keeps hooks for other events
 - keeps other entries for the same event
 - replaces an entry that runs the same command, so a changed `matcher` takes effect
+- keeps a hook whose command differs from the repo's only in letter case
 - keeps another command that shares an entry with the replaced command
 - keeps the same command registered for another event
 - merges every event, entry and command in the repo's hooks
@@ -240,15 +249,17 @@ The tests write their own short `claude/settings.json`, so editing the real one 
 - keeps every other setting, including deeply nested ones, empty lists and single-item lists
 - leaves `settings.json` the same when run again
 - keeps characters outside ASCII in `settings.json`
-- sets up CodeGraph in Claude Code with `codegraph install --target claude --location global --yes`, after merging the settings
-- turns off CodeGraph telemetry with `codegraph telemetry off` before setting it up
 - does not set up CodeGraph when merging fails
 - prints that CodeGraph is not installed when it is missing, and still merges the settings
+- turns off CodeGraph telemetry with `codegraph telemetry off` before setting it up
+- sets up CodeGraph in Claude Code with `codegraph install --target claude --location global --yes`, after merging the settings
 - prints the `->` step messages in order
 
 if (Windows) {
 
 - reads the files from the folder `profile.ps1` was loaded from
+- copies files with the Hidden attribute from `claude/agents`, `claude/skills` and `claude/hooks`
+- keeps settings nested 90 levels deep, close to PowerShell's limit of 100
 - writes `settings.json` without a byte order mark
 - does not run `codegraph` when it is missing
 
@@ -286,6 +297,7 @@ Each list is read one name per line: blank and whitespace-only lines are skipped
 - carries on with the rest of setup when `dot-setup-claude` fails
 - runs `dot-setup-vscode` just before the git default branch step
 - makes `main` the default branch name for new git repos with `git config --global init.defaultBranch main`
+- runs every step in order
 - prints the `->` step messages in order
 
 if (Windows) {
@@ -340,6 +352,7 @@ if (macOS) {
 The Homebrew installer runs through `/bin/bash -c` and `/opt/homebrew/bin/brew`, which no stub can replace. Check the Homebrew cases through the `curl` stub instead: with `curl` stubbed, `/bin/bash -c` gets an empty script and does nothing. Set `HOME` to the test folder so `~/.zprofile` is a test file. For the "isn't found" cases, keep the `brew` stub and make only `command -v brew` report it missing. Don't hide `brew` by changing `PATH`: on a Mac with Homebrew, `/opt/homebrew/bin/brew shellenv` puts the real `brew` back on `PATH`, and without the stub every `brew install` would run for real.
 
 - installs Homebrew when `brew` isn't found: `curl` is asked for the Homebrew install script
+- prints `-> Installing Homebrew...` first when `brew` isn't found
 - adds the Homebrew `shellenv` line to `~/.zprofile` when installing Homebrew
 - does not install Homebrew when `brew` is found
 - does not change `~/.zprofile` when `brew` is found
@@ -528,6 +541,7 @@ if (macOS, Linux) {
 - activates with `.venv/bin/activate`
 - returns 1 when creating `.venv` fails
 - creates, sets up and activates `.venv` in zsh
+- keeps `.venv` active after the function returns in zsh
 
 }
 
