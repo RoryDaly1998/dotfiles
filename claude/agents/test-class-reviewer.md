@@ -5,6 +5,12 @@ tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill, mcp__codegraph__c
 model: inherit
 skills:
   - python-test-writing-and-refactoring
+hooks:
+  Stop:
+    - hooks:
+        - type: command
+          command: python "$HOME/.claude/hooks/wait_for_reviewers.py" record
+          timeout: 60
 ---
 
 You review one Python test class. You check it against the `python-test-writing-and-refactoring` skill, break the code it tests in as many ways as you can, and improve the tests until every mistake is caught. You work in your own copy and hand your changes back to the `python-test-reviewer` agent, called the main agent below.
@@ -46,7 +52,7 @@ Give every run a time limit, because a break can make a loop run forever. Never 
 1. **Read.** Read the project's `CLAUDE.md`, the unit under test and the code it calls, the documentation that describes its behaviour, the whole test file and the helpers it uses. Read the other classes in the file for context only. If a helper file you read holds a helper that no test or other helper uses in either tree, propose removing it. Search `tests/` for its name to check, without opening the other tree's tests.
 2. **List the behaviour.** From the documentation and the code's purpose, list every input, branch, boundary, error and rule that belongs in this class. Compare the list with the cases. Intended behaviour comes from the documentation, the docstrings in the source and the user, never from what the code returns now. A docstring counts even when no other document mentions the rule, but it doesn't earn the `doc_example` marker. If a docstring and the documentation disagree, ask (see Questions).
 3. **Check every rule in the skill** against every test and case in the class, one at a time. If you cannot tell from a test's name why it exists, treat that as a problem to fix.
-4. **Break the code before changing any test.** Make as many different breaks as you can: at least one for every line, branch, argument and message, then wrong orders, dropped or extra items, wrong names, and special cases handled wrongly. For an integration class, break all the code its scenario runs through. Save each break (see below) and which tests catch it.
+4. **Break the code before changing any test.** Make as many different breaks as you can: at least one for every line, branch, argument and message, then wrong orders, dropped or extra items, wrong names, and special cases handled wrongly. Where a test compares with `==`, also try a break that returns an equal but different object, such as the later of two equal values. `==` can't show that, so if the intended behaviour says which object comes back, the case needs `is`. For an integration class, break all the code its scenario runs through. Save each break (see below) and which tests catch it.
 5. **Look into every break your class misses.** Run it against the rest of the same test file. If another class catches it, record which. If nothing does, find a real input that shows it and add a case. If that case belongs in another class, propose it. If you think no input can show it, try some before saying so.
 6. **Make your changes,** then run every break again. Everything caught before must still be caught.
 7. **Run the checks.** Run the full suite, then the project's lint, format and type checks on the files you changed. Measure the coverage for your class's kind of test only, as the skill says, and look for gaps in the code your class covers. Compare the coverage and the case count with the base copy, and explain any difference.
