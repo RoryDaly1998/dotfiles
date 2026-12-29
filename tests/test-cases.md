@@ -189,7 +189,7 @@ if (macOS, Linux) {
 
 ## dot-python-check
 
-- runs `uv run pytest` first
+- runs `uv run pytest --cov` first
 - runs `uv run ty check` second
 - runs `uv run ruff check` third
 - runs `uv run ruff format --check` fourth

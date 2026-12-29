@@ -25,7 +25,7 @@ dot-venv               Create and activate .venv, install requirements.txt if pr
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest, pytest-mock and pytest-cov
 dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
-dot-python-check       Run pytest, ty and ruff in the current project
+dot-python-check       Run pytest with coverage, ty and ruff in the current project
 dot-setup-claude       Install Claude Code agents, skills, hooks and settings
 dot-setup-computer     Install dev apps and set up Claude Code and VS Code
 dot-setup-vscode       Install VS Code extensions and replace VS Code settings
@@ -109,8 +109,8 @@ dot-publish-repo() {
 
 
 dot-python-check() {
-  echo "-> Running pytest..."
-  uv run pytest
+  echo "-> Running pytest with coverage..."
+  uv run pytest --cov
 
   echo "-> Running ty check..."
   uv run ty check

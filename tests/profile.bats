@@ -8,7 +8,7 @@ dot-venv               Create and activate .venv, install requirements.txt if pr
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest, pytest-mock and pytest-cov
 dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
-dot-python-check       Run pytest, ty and ruff in the current project
+dot-python-check       Run pytest with coverage, ty and ruff in the current project
 dot-setup-claude       Install Claude Code agents, skills, hooks and settings
 dot-setup-computer     Install dev apps and set up Claude Code and VS Code
 dot-setup-vscode       Install VS Code extensions and replace VS Code settings
@@ -749,10 +749,10 @@ setup() {
   [ "$status" -eq 0 ]
 }
 
-@test "dot-python-check: runs uv run pytest first" {
+@test "dot-python-check: runs uv run pytest --cov first" {
   run dot-python-check
   run sed -n 1p "$calls"
-  [ "$output" = "uv run pytest" ]
+  [ "$output" = "uv run pytest --cov" ]
 }
 
 @test "dot-python-check: runs uv run ty check second" {
@@ -777,33 +777,33 @@ setup() {
   uv() { echo "uv $*" >> "$calls"; [ "$2" != pytest ]; }
   run dot-python-check
   run cat "$calls"
-  [ "$output" = "$(printf '%s\n' "uv run pytest" "uv run ty check" "uv run ruff check" "uv run ruff format --check")" ]
+  [ "$output" = "$(printf '%s\n' "uv run pytest --cov" "uv run ty check" "uv run ruff check" "uv run ruff format --check")" ]
 }
 
 @test "dot-python-check: still runs ruff check and ruff format check when ty fails" {
   uv() { echo "uv $*" >> "$calls"; [ "$2" != ty ]; }
   run dot-python-check
   run cat "$calls"
-  [ "$output" = "$(printf '%s\n' "uv run pytest" "uv run ty check" "uv run ruff check" "uv run ruff format --check")" ]
+  [ "$output" = "$(printf '%s\n' "uv run pytest --cov" "uv run ty check" "uv run ruff check" "uv run ruff format --check")" ]
 }
 
 @test "dot-python-check: still runs ruff format check when ruff check fails" {
   uv() { echo "uv $*" >> "$calls"; [ "$*" != "run ruff check" ]; }
   run dot-python-check
   run cat "$calls"
-  [ "$output" = "$(printf '%s\n' "uv run pytest" "uv run ty check" "uv run ruff check" "uv run ruff format --check")" ]
+  [ "$output" = "$(printf '%s\n' "uv run pytest --cov" "uv run ty check" "uv run ruff check" "uv run ruff format --check")" ]
 }
 
 @test "dot-python-check: prints the four step messages in order" {
   run dot-python-check
-  [ "$output" = "$(printf '%s\n' "-> Running pytest..." "-> Running ty check..." "-> Running ruff check..." "-> Running ruff format check...")" ]
+  [ "$output" = "$(printf '%s\n' "-> Running pytest with coverage..." "-> Running ty check..." "-> Running ruff check..." "-> Running ruff format check...")" ]
 }
 
 @test "dot-python-check: runs the four checks in order in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   run zsh -c 'source "$1"; calls="$2"; uv() { echo "uv $*" >> "$calls"; }; dot-python-check' _ "$profile" "$calls"
   run cat "$calls"
-  [ "$output" = "$(printf '%s\n' "uv run pytest" "uv run ty check" "uv run ruff check" "uv run ruff format --check")" ]
+  [ "$output" = "$(printf '%s\n' "uv run pytest --cov" "uv run ty check" "uv run ruff check" "uv run ruff format --check")" ]
 }
 
 @test "dot-setup-claude: creates ~/.claude/agents when it doesn't exist" {

@@ -8,6 +8,14 @@ markers = [
     "doc_example: covers an example or explicit rule given in the documentation (select with -m doc_example)",
 ]
 
+[tool.coverage.run]
+source = ["src", "tests"]
+branch = true
+omit = [".venv/*"]
+
+[tool.coverage.report]
+include_namespace_packages = true
+
 [tool.ruff]
 line-length = 100
 

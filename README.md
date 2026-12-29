@@ -10,7 +10,7 @@ dot-venv               Create and activate .venv, install requirements.txt if pr
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest, pytest-mock and pytest-cov
 dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
-dot-python-check       Run pytest, ty and ruff in the current project
+dot-python-check       Run pytest with coverage, ty and ruff in the current project
 dot-setup-claude       Install Claude Code agents, skills, hooks and settings
 dot-setup-computer     Install dev apps and set up Claude Code and VS Code
 dot-setup-vscode       Install VS Code extensions and replace VS Code settings
@@ -80,7 +80,7 @@ Read these before you run the commands:
 | `dot-new-python <name>` | `uv init <name>`, moves into the new folder, runs `git init`, copies in `templates/common` and `templates/python`, adds ruff, ty, pytest, pytest-mock and pytest-cov as dev dependencies |
 | `dot-new-shell <name>` | Creates the folder, runs `git init`, moves into it and copies in `templates/common` |
 | `dot-publish-repo [-public]` | Runs `git init`, and if the repo has no commits yet, stages everything and commits it as `Initial commit.`. With `-public`, if the project has no `LICENSE`, it then copies in the MIT licence from `templates/public/LICENSE` with the current year filled in, and commits it. Finally it creates a GitHub repo named after the current folder (private unless `-public`), adds it as `origin` and pushes |
-| `dot-python-check` | Runs pytest, ty and ruff in the current project |
+| `dot-python-check` | Runs pytest with coverage, ty and ruff in the current project |
 | `dot-setup-claude` | Copies the agents, skills and hooks in `claude/` into `~/.claude`, replacing files with the same name, and merges `claude/settings.json` into `~/.claude/settings.json`. Your other files and settings are kept. If `~/.claude/settings.json` isn't valid JSON, it is left unchanged. The exception is PowerShell, which accepts some invalid JSON and writes it back as valid JSON: PowerShell 7 drops comments, for example. PowerShell 7 also converts dates with a UTC offset, such as `+05:00`, to UTC (checked on PowerShell 7.7.1). Safe to run again. Needs `jq` on macOS and Linux. The hook needs a `python` command, which `dot-setup-computer` installs. Without it, `.env` files aren't blocked |
 | `dot-setup-computer` | Installs the dev apps listed in `apps/brew.txt` (macOS), `apps/yay.txt` (Arch Linux) or `apps/winget.txt` (Windows), runs `dot-setup-claude` and `dot-setup-vscode`, and makes `main` the default branch name for new git repos. Run it once, on a new computer, because `dot-setup-vscode` replaces any VS Code settings already there |
 | `dot-setup-vscode` | Installs the VS Code extensions listed in `vscode/extensions.txt` and copies `vscode/settings.json` into VS Code, replacing any settings already there |

@@ -151,7 +151,7 @@ dot-venv               Create and activate .venv, install requirements.txt if pr
 dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest, pytest-mock and pytest-cov
 dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
-dot-python-check       Run pytest, ty and ruff in the current project
+dot-python-check       Run pytest with coverage, ty and ruff in the current project
 dot-setup-claude       Install Claude Code agents, skills, hooks and settings
 dot-setup-computer     Install dev apps and set up Claude Code and VS Code
 dot-setup-vscode       Install VS Code extensions and replace VS Code settings
@@ -623,9 +623,9 @@ Describe 'dot-python-check' {
         Mock uv { $log.Add("uv $args"); $global:LASTEXITCODE = 0 }
     }
 
-    It 'runs uv run pytest first' {
+    It 'runs uv run pytest --cov first' {
         dot-python-check 6>$null
-        $log[0] | Should -Be 'uv run pytest'
+        $log[0] | Should -Be 'uv run pytest --cov'
     }
 
     It 'runs uv run ty check second' {
@@ -644,18 +644,18 @@ Describe 'dot-python-check' {
     }
 
     It 'still runs the later checks when <Check> fails' -ForEach @(
-        @{ Check = 'pytest' }
+        @{ Check = 'pytest --cov' }
         @{ Check = 'ty check' }
         @{ Check = 'ruff check' }
     ) {
         Mock uv { $log.Add("uv $args"); $global:LASTEXITCODE = 1 } -ParameterFilter { "$args" -eq "run $Check" }
         dot-python-check 6>$null
-        ($log -join '|') | Should -Be 'uv run pytest|uv run ty check|uv run ruff check|uv run ruff format --check'
+        ($log -join '|') | Should -Be 'uv run pytest --cov|uv run ty check|uv run ruff check|uv run ruff format --check'
     }
 
     It 'prints the four step messages in order' {
         $output = dot-python-check 6>&1 | ForEach-Object { "$_" }
-        ($output -join "`n") | Should -BeExactly ('-> Running pytest...', '-> Running ty check...', '-> Running ruff check...', '-> Running ruff format check...' -join "`n")
+        ($output -join "`n") | Should -BeExactly ('-> Running pytest with coverage...', '-> Running ty check...', '-> Running ruff check...', '-> Running ruff format check...' -join "`n")
     }
 }
 
