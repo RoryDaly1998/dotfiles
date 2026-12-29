@@ -46,7 +46,8 @@ A test file holds, in this order:
 **Unit tests:**
 
 - **One test class per unit**, in the order the units appear in the source file. Each class maps to exactly one function, class or method. Name it `Test<Name>` in PascalCase: `parse_summary` → `TestParseSummary`. For a method, prefix the owning class so names never collide: `JobStore.transition` → `TestJobStoreTransition`. The class-level test class (`TestJobStore`) covers construction and class-level behaviour (`__init__`, validation, class attributes); every other method gets its own test class.
-- **Order tests within a class by the line of code they exercise**, top of the function first. Parametrised cases follow the same order. A test that covers several lines goes where the earliest of them would. If there's an ordering conflict, order alphabetically second.
+- **Order tests within a class by the line of code they exercise**, top of the function first. A test that covers several lines goes where the earliest of them would. Tests that share a line go in alphabetical order.
+- **Order parametrised cases by line too.** Cases that share a line go from simple to complex, not alphabetically, such as `one_item` before `several_items`.
 
 **Integration tests:**
 
