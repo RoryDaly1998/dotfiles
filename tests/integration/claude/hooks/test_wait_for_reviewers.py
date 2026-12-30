@@ -83,13 +83,22 @@ class TestMainRecord:
         record("a1")
         assert (marker_folder / "a1.finished").stat().st_mtime > START
 
+    def test_deletes_timed_out_marker_only_of_reviewer_that_stops(
+        self, record, add_marker, marker_folder
+    ):
+        add_marker("a1.timed_out", 60)
+        add_marker("a2.timed_out", 60)
+        record("a1")
+        names = {marker.name for marker in marker_folder.iterdir()}
+        assert names == {"a1.finished", "a2.timed_out"}
+
     @pytest.mark.parametrize(
         ("name", "age", "kept"),
         [
             ("old.finished", 86_399, True),
             ("old.finished", 86_400, True),
             ("old.finished", 86_401, False),
-            ("a1.timed_out", 86_400, True),
+            ("old.timed_out", 86_400, True),
             ("old.timed_out", 86_401, False),
         ],
         ids=[
@@ -275,6 +284,17 @@ class TestMainTimeOut:
     def test_does_not_wait_again_for_reviewers_that_timed_out(self, wait):
         wait("a1", "a2", seconds="5")
         assert wait("a1", "a2") == {}
+
+    @pytest.mark.doc_example
+    def test_waits_again_for_reviewer_that_finished_after_it_timed_out(
+        self, record, wait, add_marker, clock
+    ):
+        wait("a1", seconds="5")
+        record("a1")
+        add_marker("a1.finished", 60)
+        clock.actions = {START + 8: lambda: record("a1")}
+        wait("a1")
+        assert clock.now == START + 8
 
     @pytest.mark.parametrize("starts_after", [3, 0], ids=["before_wait", "during_wait"])
     def test_waits_again_for_reviewer_that_finished_before_another_timed_out(

@@ -3,7 +3,8 @@
 A reviewer woken with SendMessage runs in the background, and Claude Code doesn't wait for it.
 test-class-reviewer runs "record" when it stops, which leaves a marker file.
 python-test-reviewer runs "wait <seconds>" when it stops. That waits for the marker of every
-reviewer still running, then sends the main reviewer back to read their reports.
+reviewer still running, then sends the main reviewer back to read their reports. A reviewer that
+doesn't finish in time isn't waited for again, unless it finishes later and is then woken again.
 """
 
 import contextlib
@@ -42,6 +43,7 @@ def main() -> None:
 
     if sys.argv[1] == "record":
         _marker(event["agent_id"], "finished").touch()
+        _marker(event["agent_id"], "timed_out").unlink(missing_ok=True)
         _delete_old_markers()
         return
 

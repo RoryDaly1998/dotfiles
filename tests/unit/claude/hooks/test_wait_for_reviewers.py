@@ -34,8 +34,8 @@ class TestMain:
     @pytest.fixture
     def calls(self, delete_old_markers, get_marker, marker_folder, wait):
         calls = Mock()
+        get_marker.side_effect = lambda agent_id, state: getattr(calls, f"{agent_id}_{state}")
         calls.attach_mock(marker_folder.mkdir, "mkdir")
-        calls.attach_mock(get_marker.return_value.touch, "touch")
         calls.attach_mock(delete_old_markers, "delete_old_markers")
         calls.attach_mock(wait, "wait")
         return calls
@@ -74,12 +74,13 @@ class TestMain:
             wait_for_reviewers.main()
 
     @pytest.mark.usefixtures("record_mode")
-    def test_calls_mkdir_then_touch_then_delete_old_markers_when_recording(self, calls):
+    def test_calls_mkdir_touch_unlink_and_delete_old_markers_in_order_when_recording(self, calls):
         """A failure while deleting must not lose the marker the main reviewer is waiting for."""
         wait_for_reviewers.main()
         assert calls.mock_calls == [
             call.mkdir(exist_ok=True),
-            call.touch(),
+            call.a1_finished.touch(),
+            call.a1_timed_out.unlink(missing_ok=True),
             call.delete_old_markers(),
         ]
 
@@ -92,18 +93,17 @@ class TestMain:
             call.wait(running_reviewers.return_value, 1800),
         ]
 
-    @pytest.mark.parametrize("name", ["mkdir", "touch"])
+    @pytest.mark.parametrize(
+        "name",
+        ["mkdir", "a1_finished.touch", "a1_timed_out.unlink"],
+        ids=["mkdir", "touch", "unlink"],
+    )
     @pytest.mark.usefixtures("record_mode")
-    def test_propagates_error_from_mkdir_and_touch(self, calls, name):
-        """A hidden failure would leave the main reviewer waiting until its time runs out."""
-        getattr(calls, name).side_effect = OSError("disk full")
+    def test_propagates_error_from_mkdir_touch_and_unlink(self, calls, name):
+        """A hidden failure would make the main reviewer wait too long, or not at all."""
+        calls.configure_mock(**{f"{name}.side_effect": OSError("disk full")})
         with pytest.raises(OSError, match="disk full"):
             wait_for_reviewers.main()
-
-    @pytest.mark.usefixtures("record_mode")
-    def test_calls_marker_with_agent_id_and_finished_when_recording(self, get_marker):
-        wait_for_reviewers.main()
-        get_marker.assert_called_once_with("a1", "finished")
 
     @pytest.mark.usefixtures("wait_mode")
     def test_calls_running_reviewers_with_event_when_waiting(self, json, running_reviewers):

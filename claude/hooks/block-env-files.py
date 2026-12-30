@@ -50,18 +50,24 @@ NAME = r"\w.*?\[\]\-"
 
 SAFE_ENDING = "|".join(re.escape(suffix) for suffix in SAFE_SUFFIXES)
 
+# Anything on one line inside braces, including a whole pair of inner braces.
+IN_BRACES = r"(?:[^{}\r\n]|\{[^{}\r\n]*\})*"
+
 # A whole file name, so .venv and .env/bin/activate don't match. A name can end in a dot, because
-# Windows ignores that dot and opens the file.
+# Windows ignores that dot and opens the file. A backslash after the name means a folder, unless
+# it escapes a quote or a semicolon, as in bash -c "cat \".env\"".
 ENV_FILE = re.compile(
     rf"""
     (?<![{NAME}])
     (
         [*?]*\.env\.[{NAME}]+                     # .env.local, .env.*, *.env.local
         | [{NAME}]*\.env(?:[*?\[][{NAME}]*|\.+)?  # .env, prod.env, .env*, .env.{{local,prod}}
-        | [{NAME}]*\.\{{(?:[^{{}}\s]*,)?          # *.{{env,json}}, *.{{json,env.local}}
-          env(?![{NAME}]*(?:{SAFE_ENDING})[,}}])(?:[.*?\[][{NAME}]*)?
+        | [{NAME}]*\.\{{                         # *.{{env,json}}, *.{{json,env.local}}
+          (?:(?:{IN_BRACES},)?\{{)*              # *.{{json,{{env,md}}}}
+          (?:{IN_BRACES},)?
+          env(?![{NAME}]*(?:{SAFE_ENDING})\.*[,}}])(?:[.*?\[][{NAME}]*)?
     )
-    (?![{NAME}/\\])
+    (?![{NAME}/]|\\+(?![\\"'`;]))
     """,
     re.IGNORECASE | re.VERBOSE,
 )
