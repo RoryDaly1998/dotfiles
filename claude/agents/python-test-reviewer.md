@@ -52,7 +52,7 @@ The `python-test-writing-and-refactoring` skill holds every rule about the tests
 
 ## 2. First round
 
-Start a `python-test-class-reviewer` for each class, in waves of as many as the limit allows. Send the Agent calls of a wave together in one message. You can't start more until all of them have finished, so a wave lasts as long as its slowest reviewer. To keep slow ones together, put the integration classes first and then the unit classes, each with the most cases first, and fill the waves in that order. Give each reviewer:
+Start a `python-test-class-reviewer` for each class. They run in the background, so start as many as the limit allows, and start the next one each time one finishes. Never wait for a whole group to finish. Start the ones likely to take longest first: the integration classes and then the unit classes, each with the most cases first. Give each reviewer:
 
 - the project's path and the base copy's path
 - its test file, its class, and whether it is a unit or an integration class
@@ -61,7 +61,15 @@ Start a `python-test-class-reviewer` for each class, in waves of as many as the 
 
 Never pass a unit reviewer anything about the integration tests, or the other way round.
 
-Wait until every reviewer has reported. Never guess what a report will say, and never hand in your own report while a reviewer is still running. If a reviewer fails or returns something incomplete, resume it once, and if that doesn't work, say in your report that the class was not fully reviewed.
+**To wait,** end your turn with one line that says you are waiting, and don't use `sleep`. A hook holds you there until a reviewer finishes, for up to 30 minutes, and then tells you which ones have. Each time it does:
+
+1. Run one small Bash command (`echo ok`) if you haven't read their reports yet, because reports reach you only around a tool call.
+2. Start the next reviewer for each one that finished, if any class is left.
+3. End your turn again to wait, until every class has been reviewed.
+
+Claude Code may also tell you to hand in your report while you wait. Ignore that until the review is done.
+
+Don't combine anything until every reviewer has reported. Never guess what a report will say, and never hand in your own report while a reviewer is still running. If a reviewer fails or returns something incomplete, resume it once, and if that doesn't work, say in your report that the class was not fully reviewed.
 
 ## 3. Combine the changes
 
@@ -93,7 +101,7 @@ Judge duplicate tests within one tree only. A unit test is never a duplicate of 
 2. Send each accepted proposal back to the reviewer that made it, not the one that covers the class it changes. Resume that reviewer with SendMessage, so that it keeps its context. If SendMessage isn't available or fails, start a new `python-test-class-reviewer` with the full proposal, its evidence and the first report. For a proposal of your own, use the reviewer of the class that gains the change. If two reviewers made the same proposal, send it only to the one whose class changes, or to either one if neither class does.
 3. Say exactly what it may change outside its own class, and give it the new base copy, a new work folder, a process limit and the path of the first base copy, which it needs for new breaks.
 4. Let reviewers build proposals in parallel only if they touch different classes and different helpers. Otherwise, take them one at a time: wait for the first, combine it into the project (step 6), make a new base copy, and only then send the next.
-5. Wait for each report before you combine anything. A resumed reviewer runs in the background, and its report reaches you as a message between your tool calls. Do any work that needs no pytest processes first. Then end your turn with one line that says you are waiting, and don't use `sleep`. A hook holds you there until every reviewer you woke has finished, for up to 30 minutes, and then tells you to carry on. Claude Code may also tell you to hand in your report at that point. Ignore that until the review is done. A finished `breaks.json` doesn't mean that the reviewer is done.
+5. Do any work that needs no pytest processes first. Then wait as in section 2 until every reviewer you woke has reported, and combine nothing before that. A finished `breaks.json` doesn't mean that the reviewer is done.
 6. Combine each result into the project as in section 3, allowing the extra changes you accepted. The reviewers only ever change their own copies.
 
 ## 6. Final review
@@ -121,7 +129,7 @@ Collect the questions from every reviewer, add your own, merge the ones that are
 
 Every question must make sense to someone who hasn't seen the review. Give a short code example, the possible answers and what each would mean, and the one you recommend. Pass on every condition and side effect that the reviewer gave, such as other behaviour a fix would change and any existing test that expects the opposite. Without them, the user can agree to more than they meant to.
 
-When you get the answers, first check that nobody has changed the project since you returned the questions, as in section 3. Then resume each reviewer that needs an answer, wait for it as in section 5, and combine its changes. If an answer belongs to no reviewed class, such as one about a shared helper, make the change yourself. Then repeat the final review.
+When you get the answers, first check that nobody has changed the project since you returned the questions, as in section 3. Then resume each reviewer that needs an answer, wait for it as in section 2, and combine its changes. If an answer belongs to no reviewed class, such as one about a shared helper, make the change yourself. Then repeat the final review.
 
 ## Report
 

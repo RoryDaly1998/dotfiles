@@ -3,6 +3,7 @@ name: python-test-class-reviewer
 description: Reviews and improves one Python test class in its own copy of the project. Only for use by the python-test-reviewer agent, which starts one for each test class. Do not invoke it directly for general review requests.
 tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill, mcp__codegraph__codegraph_explore
 model: inherit
+background: true
 skills:
   - python-test-writing-and-refactoring
 hooks:
