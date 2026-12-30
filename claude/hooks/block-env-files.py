@@ -1,7 +1,8 @@
 """PreToolUse hook: block reading environment files (.env, .env.*, *.env).
 
-Covers Read, Grep and Glob (the fields that say which files to use) and Bash and PowerShell (the
-command text), including wildcards and braces such as .env*, **/*.env and {.env,README.md}.
+Covers Read, Grep and Glob (the fields that say which files to use) and Bash, Monitor and
+PowerShell (the command text), including wildcards and braces such as .env*, **/*.env and
+{.env,README.md}.
 Template files (.env.example, .env.sample, .env.template, .env.dist) are allowed.
 Exit code 2 blocks the tool call and feeds stderr back to the model. Claude Code treats a crash as
 permission to carry on, so a crash here blocks the tool call too.
@@ -41,6 +42,7 @@ FILE_FIELDS = {
     "Bash": ("command",),
     "Glob": ("path", "pattern"),
     "Grep": ("path", "glob"),
+    "Monitor": ("command",),
     "PowerShell": ("command",),
     "Read": ("file_path",),
 }

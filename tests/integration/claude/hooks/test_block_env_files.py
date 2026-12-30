@@ -250,6 +250,7 @@ class TestMainCommand:
         ("tool_name", "command"),
         [
             ("Bash", "cat .env"),
+            ("Monitor", "tail -f .env"),
             ("Bash", "cat '.env'"),
             ("Bash", 'cat ".env"'),
             ("Bash", "cat .env; ls"),
@@ -285,6 +286,7 @@ class TestMainCommand:
         ],
         ids=[
             "last_word",
+            "monitor",
             "single_quotes",
             "double_quotes",
             "before_semicolon",
@@ -358,7 +360,9 @@ class TestMainCommand:
     def test_returns_0_for_other_command(self, run_main, tool_name, command):
         assert run_main(tool_name, {"command": command}) == 0
 
-    @pytest.mark.parametrize("tool_name", ["Bash", "PowerShell"], ids=["bash", "powershell"])
+    @pytest.mark.parametrize(
+        "tool_name", ["Bash", "Monitor", "PowerShell"], ids=["bash", "monitor", "powershell"]
+    )
     def test_returns_0_when_only_description_names_environment_file(self, run_main, tool_name):
         tool_input = {"command": "git status", "description": "Check that .env is ignored"}
         assert run_main(tool_name, tool_input) == 0

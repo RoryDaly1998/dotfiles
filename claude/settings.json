@@ -6,7 +6,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Read|Grep|Glob|Bash|PowerShell",
+        "matcher": "Read|Grep|Glob|Bash|Monitor|PowerShell",
         "hooks": [
           {
             "type": "command",
