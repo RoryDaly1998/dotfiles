@@ -1,0 +1,251 @@
+import contextlib
+import importlib
+import io
+import sys
+
+import pytest
+
+pytestmark = pytest.mark.unit
+
+
+class TestBlockOnCrash:
+    @pytest.fixture
+    def exit_process(self, block_env_files, mocker):
+        return mocker.patch.object(block_env_files, "os")._exit
+
+    @pytest.mark.parametrize(
+        "part",
+        ["Blocked", "block-env-files.py crashed", "ValueError: bad input"],
+        ids=["decision", "hook_name", "error"],
+    )
+    @pytest.mark.usefixtures("exit_process")
+    def test_prints_decision_hook_name_and_error_to_stderr(self, block_env_files, capsys, part):
+        block_env_files._block_on_crash(ValueError, ValueError("bad input"), None)
+        assert part in capsys.readouterr().err
+
+    def test_writes_message_before_exiting(self, block_env_files, exit_process, mocker):
+        """os._exit throws away any output that is still waiting to be written."""
+        output = io.BytesIO()
+        written = []
+        mocker.patch.object(block_env_files, "sys", stderr=io.TextIOWrapper(output))
+        exit_process.side_effect = lambda code: written.append(output.getvalue())
+        block_env_files._block_on_crash(ValueError, ValueError("bad input"), None)
+        assert b"ValueError: bad input" in written[0]
+
+    @pytest.mark.doc_example
+    def test_exits_with_code_2(self, block_env_files, exit_process):
+        block_env_files._block_on_crash(ValueError, ValueError("bad input"), None)
+        exit_process.assert_called_once_with(2)
+
+    def test_is_set_as_excepthook_before_rest_of_file_loads(self, block_env_files, mocker):
+        mocker.patch.object(block_env_files.re, "compile", side_effect=RuntimeError)
+        with contextlib.suppress(RuntimeError):
+            importlib.reload(block_env_files)
+        assert sys.excepthook is block_env_files._block_on_crash
+
+
+class TestMain:
+    @pytest.fixture
+    def load_event(self, block_env_files, mocker):
+        return mocker.patch.object(block_env_files, "json").load
+
+    @pytest.fixture
+    def names_env_file(self, block_env_files, mocker):
+        return mocker.patch.object(block_env_files, "_names_env_file", return_value=False)
+
+    @pytest.mark.usefixtures("names_env_file")
+    def test_calls_json_load_with_stdin(self, block_env_files, load_event):
+        load_event.return_value = {"tool_name": "Read", "tool_input": {}}
+        block_env_files.main()
+        load_event.assert_called_once_with(sys.stdin)
+
+    def test_propagates_error_from_json_load(self, block_env_files, load_event):
+        load_event.side_effect = ValueError("not JSON")
+        with pytest.raises(ValueError, match="not JSON"):
+            block_env_files.main()
+
+    @pytest.mark.parametrize(
+        ("event", "error", "message"),
+        [
+            ({"tool_input": {"file_path": "README.md"}}, KeyError, "tool_name"),
+            ({"tool_name": "Read"}, KeyError, "tool_input"),
+            ({"tool_name": "Read", "tool_input": None}, AttributeError, "NoneType"),
+        ],
+        ids=["no_tool_name", "no_tool_input", "null_tool_input"],
+    )
+    def test_raises_error_for_malformed_event(
+        self, block_env_files, load_event, event, error, message
+    ):
+        """An event that can't be understood must reach the crash handler, not be allowed."""
+        load_event.return_value = event
+        with pytest.raises(error, match=message):
+            block_env_files.main()
+
+    @pytest.mark.parametrize(
+        ("tool_name", "tool_input", "checked"),
+        [
+            ("Bash", {"command": "ls", "description": "List files"}, ["ls"]),
+            ("Glob", {"pattern": "*.py"}, ["", "*.py"]),
+            ("Glob", {"pattern": "*.py", "path": "src"}, ["src", "*.py"]),
+            ("Grep", {"pattern": "text"}, ["", ""]),
+            ("Grep", {"pattern": "text", "path": "src", "glob": "*.md"}, ["src", "*.md"]),
+            ("PowerShell", {"command": "dir", "description": "List files"}, ["dir"]),
+            ("Read", {"file_path": "README.md", "limit": 5}, ["README.md"]),
+            ("Write", {"file_path": "README.md", "content": "text"}, []),
+        ],
+        ids=[
+            "bash",
+            "glob_without_path",
+            "glob_with_every_field",
+            "grep_without_optional_fields",
+            "grep_with_every_field",
+            "powershell",
+            "read",
+            "other_tool",
+        ],
+    )
+    def test_calls_names_env_file_with_each_field_that_names_files(
+        self, block_env_files, load_event, names_env_file, tool_name, tool_input, checked
+    ):
+        load_event.return_value = {"tool_name": tool_name, "tool_input": tool_input}
+        block_env_files.main()
+        assert [call.args[0] for call in names_env_file.call_args_list] == checked
+
+    @pytest.mark.parametrize("value", [None, 5, ["a", "b"]], ids=["null", "number", "list"])
+    def test_calls_names_env_file_with_string_for_any_value(
+        self, block_env_files, load_event, names_env_file, value
+    ):
+        load_event.return_value = {"tool_name": "Read", "tool_input": {"file_path": value}}
+        block_env_files.main()
+        names_env_file.assert_called_once_with(str(value))
+
+    def test_prints_reason_to_stderr_when_a_field_names_an_env_file(
+        self, block_env_files, load_event, names_env_file, capsys
+    ):
+        load_event.return_value = {"tool_name": "Read", "tool_input": {}}
+        names_env_file.return_value = True
+        block_env_files.main()
+        assert "Blocked: reading environment files" in capsys.readouterr().err
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("results", "expected"),
+        [([False, False], 0), ([True, False], 2), ([False, True], 2), ([True, True], 2)],
+        ids=["no_field", "first_field", "last_field", "every_field"],
+    )
+    def test_returns_2_only_when_a_field_names_an_env_file(
+        self, block_env_files, load_event, names_env_file, results, expected
+    ):
+        load_event.return_value = {"tool_name": "Glob", "tool_input": {}}
+        names_env_file.side_effect = results
+        assert block_env_files.main() == expected
+
+    @pytest.mark.usefixtures("names_env_file")
+    def test_prints_nothing_when_no_field_names_an_env_file(
+        self, block_env_files, load_event, capsys
+    ):
+        load_event.return_value = {"tool_name": "Read", "tool_input": {}}
+        block_env_files.main()
+        assert capsys.readouterr() == ("", "")
+
+
+class TestNamesEnvFile:
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            pytest.param("", False, id="empty"),
+            pytest.param("README.md", False, id="other_file"),
+            pytest.param("env", False, id="name_without_dot"),
+            pytest.param("$env:PATH", False, id="powershell_variable"),
+            pytest.param("venv.zip", False, id="name_ending_in_env"),
+            pytest.param("process.env.HOME", False, id="env_in_the_middle"),
+            pytest.param(".env.local", True, id="suffix"),
+            pytest.param(".env.production.local", True, id="two_suffixes"),
+            pytest.param(".env.my-app", True, id="suffix_with_hyphen"),
+            pytest.param(".env.été", True, id="suffix_with_accents"),
+            pytest.param(".env.*", True, id="suffix_star"),
+            pytest.param(".env.?", True, id="suffix_question_mark"),
+            pytest.param(".env.[lp]*", True, id="suffix_character_set"),
+            pytest.param("*.env.local", True, id="star_before_suffix"),
+            pytest.param("?.env.local", True, id="question_mark_before_suffix"),
+            pytest.param("??.env.local", True, id="two_question_marks_before_suffix"),
+            pytest.param(".env.{local,prod}", True, id="suffixes_in_braces"),
+            pytest.param(".env", True, id="base_name"),
+            pytest.param(".env.", True, id="trailing_dot"),
+            pytest.param(".env..", True, id="two_trailing_dots"),
+            pytest.param("prod.env", True, id="prefix"),
+            pytest.param("prod.env.", True, id="prefix_and_trailing_dot"),
+            pytest.param("prod.env..", True, id="prefix_and_two_trailing_dots"),
+            pytest.param("my-app.prod.env", True, id="prefix_with_hyphen_and_dot"),
+            pytest.param("*.env", True, id="star_prefix"),
+            pytest.param("[a-z]*.env", True, id="character_set_prefix"),
+            pytest.param(".env*", True, id="star_after"),
+            pytest.param(".env?local", True, id="question_mark_after"),
+            pytest.param(".env[.]local", True, id="character_set_after"),
+            pytest.param("*.{env}", True, id="only_extension_in_braces"),
+            pytest.param("*.{env,json}", True, id="first_extension_in_braces"),
+            pytest.param("*.{json,env}", True, id="last_extension_in_braces"),
+            pytest.param("*.{json,env,md}", True, id="middle_extension_in_braces"),
+            pytest.param("prod.{env,json}", True, id="prefix_before_braces"),
+            pytest.param("*.{env.local,json}", True, id="suffix_first_in_braces"),
+            pytest.param("*.{json,env.*}", True, id="suffix_star_last_in_braces"),
+            pytest.param("*.{json,env*}", True, id="star_after_extension_in_braces"),
+            pytest.param("*.{env.example,json}", False, id="template_first_in_braces"),
+            pytest.param(
+                "*.{json,env.local.example}", False, id="template_with_two_suffixes_in_braces"
+            ),
+            pytest.param(
+                "*.{env.example,env.local}", True, id="template_before_env_file_in_braces"
+            ),
+            pytest.param("*.{env.local,env.example}", True, id="template_after_env_file_in_braces"),
+            pytest.param(
+                "*.{env,env.local.example}", True, id="template_with_two_suffixes_after_env_file"
+            ),
+            pytest.param("*.{json,md}", False, id="other_extensions_in_braces"),
+            pytest.param("*.{environment,json}", False, id="longer_extension_first_in_braces"),
+            pytest.param("*.{json,dotenv}", False, id="longer_extension_last_in_braces"),
+            pytest.param("src/{env,config}", False, id="names_without_dot_in_braces"),
+            pytest.param("{.env,README.md}", True, id="first_name_in_braces"),
+            pytest.param("{README.md,.env}", True, id="last_name_in_braces"),
+            pytest.param("config/.env", True, id="after_slash"),
+            pytest.param("C:\\project\\.env", True, id="after_backslash"),
+            pytest.param("**/*.env", True, id="in_any_folder"),
+            pytest.param("cat '.env'", True, id="in_quotes"),
+            pytest.param("cat <.env;", True, id="between_shell_symbols"),
+            pytest.param("ls\ncat .env\nls", True, id="on_its_own_line"),
+            pytest.param("cat .env\\\n | sort", True, id="before_continued_line"),
+            pytest.param(
+                "cat .env\\\r\n | sort", True, id="before_continued_line_with_windows_ending"
+            ),
+            pytest.param("cat .en\\\nv", True, id="split_over_two_lines"),
+            pytest.param("cat .env\\\n.example", False, id="template_split_over_two_lines"),
+            pytest.param(" .env ", True, id="between_spaces"),
+            pytest.param(".venv", False, id="virtual_environment"),
+            pytest.param(".environment", False, id="longer_name"),
+            pytest.param(".env/bin/activate", False, id="folder_with_slash"),
+            pytest.param(".env\\Scripts\\activate", False, id="folder_with_backslash"),
+            pytest.param(".env.d/settings", False, id="folder_with_suffix"),
+            pytest.param("old.env/.env", True, id="inside_folder_with_similar_name"),
+            pytest.param(".ENV", True, id="upper_case"),
+            pytest.param("PROD.Env", True, id="mixed_case"),
+            pytest.param(".env.example", False, id="example_template"),
+            pytest.param(".env.example.", False, id="template_and_trailing_dot"),
+            pytest.param(".env.sample", False, id="sample_template"),
+            pytest.param(".env.template", False, id="template_template"),
+            pytest.param(".env.dist", False, id="dist_template"),
+            pytest.param(".env.local.example", False, id="template_with_two_suffixes"),
+            pytest.param(".env.my-app.example", False, id="template_with_hyphen"),
+            pytest.param(".env.[lp]*.example", False, id="template_with_character_set"),
+            pytest.param(".ENV.Example", False, id="template_in_mixed_case"),
+            pytest.param(".env.example.local", True, id="template_suffix_in_the_middle"),
+            pytest.param(".env.examples", True, id="longer_than_template_suffix"),
+            pytest.param(".env.sample .env.example", False, id="two_templates"),
+            pytest.param(".env.example .env", True, id="template_first"),
+            pytest.param(".env .env.example", True, id="template_last"),
+        ],
+    )
+    def test_returns_whether_text_names_an_env_file_that_is_not_a_template(
+        self, block_env_files, text, expected
+    ):
+        assert block_env_files._names_env_file(text) is expected

@@ -10,7 +10,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$HOME/.claude/hooks/block-env-files.py\""
+            "command": "python \"$HOME/.claude/hooks/block-env-files.py\"",
+            "onFailure": "block"
           }
         ]
       }

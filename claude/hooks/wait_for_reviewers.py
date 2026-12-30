@@ -6,6 +6,7 @@ python-test-reviewer runs "wait <seconds>" when it stops. That waits for the mar
 reviewer still running, then sends the main reviewer back to read their reports.
 """
 
+import contextlib
 import json
 import sys
 import tempfile
@@ -40,8 +41,8 @@ def main() -> None:
     MARKER_FOLDER.mkdir(exist_ok=True)
 
     if sys.argv[1] == "record":
-        _delete_old_markers()
         _marker(event["agent_id"], "finished").touch()
+        _delete_old_markers()
         return
 
     message = _wait_for_reviewers(_running_reviewers(event), float(sys.argv[2]))
@@ -51,12 +52,17 @@ def main() -> None:
 
 
 def _delete_old_markers() -> None:
-    """Delete markers left by earlier reviews."""
+    """Delete markers left by earlier reviews.
+
+    Another reviewer that stops at the same moment may be deleting the same marker. Windows can
+    report that as a permission error.
+    """
     oldest = time.time() - MARKER_LIFETIME_SECONDS
 
     for marker in MARKER_FOLDER.iterdir():
-        if marker.stat().st_mtime < oldest:
-            marker.unlink(missing_ok=True)
+        with contextlib.suppress(FileNotFoundError, PermissionError):
+            if marker.stat().st_mtime < oldest:
+                marker.unlink()
 
 
 def _has_finished(agent_id: str, waiting_since: float) -> bool:

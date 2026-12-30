@@ -1,0 +1,373 @@
+import io
+import json
+from pathlib import Path
+
+import pytest
+
+from tests.integration.claude.hooks.helpers import HARMLESS_EVENT, run_script
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+def run_main(block_env_files, mocker):
+    def run(tool_name, tool_input):
+        event = {"session_id": "s1", "tool_name": tool_name, "tool_input": tool_input}
+        mocker.patch.object(block_env_files, "sys", stdin=io.StringIO(json.dumps(event)))
+        return block_env_files.main()
+
+    return run
+
+
+@pytest.fixture
+def script(block_env_files):
+    return Path(block_env_files.__file__)
+
+
+class TestMainRead:
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "path",
+        [
+            ".env",
+            "/home/me/project/.env",
+            "C:\\project\\.env",
+            "/home/me/my project/.env",
+            "/project/.env.local",
+            "/project/.env.production.local",
+            "/project/.env.été",
+            "/project/prod.env",
+            "/project/.ENV",
+            "/old.env/.env",
+            "/project/.env.example.local",
+            "C:\\project\\.env.",
+            "C:\\project\\prod.env..",
+        ],
+        ids=[
+            "relative",
+            "absolute",
+            "windows",
+            "folder_with_space",
+            "suffix",
+            "two_suffixes",
+            "suffix_with_accents",
+            "prefix",
+            "upper_case",
+            "folder_with_similar_name",
+            "template_suffix_in_the_middle",
+            "trailing_dot",
+            "prefix_and_two_trailing_dots",
+        ],
+    )
+    def test_blocks_environment_file(self, run_main, path):
+        assert run_main("Read", {"file_path": path}) == 2
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/project/README.md",
+            "/project/env",
+            "/project/venv.zip",
+            "/project/.venv/pyvenv.cfg",
+            "/project/.env/bin/activate",
+            "C:\\project\\.env\\Scripts\\activate",
+            "/project/.environment",
+            "/project/.env.example",
+            "/project/.env.sample",
+            "/project/.env.template",
+            "/project/.env.dist",
+            "/project/.ENV.Example",
+            "/project/.env.local.example",
+            "/project/.env.my-app.example",
+            "/project/.env.example.",
+        ],
+        ids=[
+            "other_file",
+            "name_without_dot",
+            "name_ending_in_env",
+            "virtual_environment",
+            "folder",
+            "windows_folder",
+            "longer_name",
+            "example_template",
+            "sample_template",
+            "template_template",
+            "dist_template",
+            "template_in_mixed_case",
+            "template_with_two_suffixes",
+            "template_with_hyphen",
+            "template_and_trailing_dot",
+        ],
+    )
+    def test_allows_other_file_or_template(self, run_main, path):
+        assert run_main("Read", {"file_path": path}) == 0
+
+
+class TestMainSearch:
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("tool_name", "tool_input"),
+        [
+            ("Glob", {"pattern": ".env*"}),
+            ("Glob", {"pattern": ".env?local"}),
+            ("Glob", {"pattern": ".env[.]local"}),
+            ("Glob", {"pattern": "**/*.env"}),
+            ("Glob", {"pattern": "**/*.env.*"}),
+            ("Glob", {"pattern": "?.env.local"}),
+            ("Glob", {"pattern": "??.env.local"}),
+            ("Glob", {"pattern": ".env.?"}),
+            ("Glob", {"pattern": ".env.[lp]*"}),
+            ("Glob", {"pattern": ".env.{local,prod}"}),
+            ("Glob", {"pattern": "{.env,README.md}"}),
+            ("Glob", {"pattern": "{README.md,.env}"}),
+            ("Glob", {"pattern": "**/*.{env,json}"}),
+            ("Glob", {"pattern": "**/*.{json,env,md}"}),
+            ("Glob", {"pattern": "**/*.{json,env}"}),
+            ("Glob", {"pattern": "prod.{env,json}"}),
+            ("Glob", {"pattern": "*.{env.local,json}"}),
+            ("Glob", {"pattern": "*.{json,env*}"}),
+            ("Glob", {"pattern": "*.{env.example,env.local}"}),
+            ("Glob", {"pattern": "*.{env,env.example}"}),
+            ("Glob", {"pattern": "*.{env,env.local.example}"}),
+            ("Glob", {"pattern": "*", "path": "/project/.env"}),
+            ("Grep", {"pattern": "KEY", "path": "/project/.env"}),
+            ("Grep", {"pattern": "KEY", "glob": "*.env"}),
+            ("Grep", {"pattern": "KEY", "path": "/project", "glob": ".env.*"}),
+        ],
+        ids=[
+            "glob_star_after",
+            "glob_question_mark_after",
+            "glob_character_set_after",
+            "glob_star_before",
+            "glob_star_on_both_sides",
+            "glob_question_mark_before",
+            "glob_two_question_marks_before",
+            "glob_suffix_question_mark",
+            "glob_suffix_character_set",
+            "glob_suffixes_in_braces",
+            "glob_first_name_in_braces",
+            "glob_last_name_in_braces",
+            "glob_first_extension_in_braces",
+            "glob_middle_extension_in_braces",
+            "glob_last_extension_in_braces",
+            "glob_name_before_braces",
+            "glob_suffix_in_braces",
+            "glob_star_after_extension_in_braces",
+            "glob_template_before_env_file_in_braces",
+            "glob_template_after_env_file_in_braces",
+            "glob_template_with_two_suffixes_after_env_file",
+            "glob_path",
+            "grep_path",
+            "grep_glob",
+            "grep_path_and_glob",
+        ],
+    )
+    def test_blocks_search_of_environment_files(self, run_main, tool_name, tool_input):
+        assert run_main(tool_name, tool_input) == 2
+
+    @pytest.mark.parametrize(
+        ("tool_name", "tool_input"),
+        [
+            ("Glob", {"pattern": "**/*.py"}),
+            ("Glob", {"pattern": "*.{json,md}", "path": "/project"}),
+            ("Glob", {"pattern": "*.{environment,json}"}),
+            ("Glob", {"pattern": "*.{json,dotenv}"}),
+            ("Glob", {"pattern": "src/{env,config}"}),
+            ("Glob", {"pattern": "*.{env.example,json}"}),
+            ("Glob", {"pattern": "*.env.example"}),
+            ("Glob", {"pattern": ".env.[lp]*.example"}),
+            ("Grep", {"pattern": "KEY"}),
+            ("Grep", {"pattern": ".env", "path": "/project", "glob": "*.md"}),
+            ("Grep", {"pattern": "KEY", "path": None, "glob": None}),
+        ],
+        ids=[
+            "glob_other_files",
+            "glob_other_extensions_in_braces",
+            "glob_longer_extension_first_in_braces",
+            "glob_longer_extension_last_in_braces",
+            "glob_names_without_dot_in_braces",
+            "glob_template_in_braces",
+            "glob_templates",
+            "glob_templates_with_character_set",
+            "grep_only_pattern",
+            "grep_text_that_looks_like_a_file",
+            "grep_null_fields",
+        ],
+    )
+    def test_allows_search_of_other_files(self, run_main, tool_name, tool_input):
+        assert run_main(tool_name, tool_input) == 0
+
+
+class TestMainCommand:
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("tool_name", "command"),
+        [
+            ("Bash", "cat .env"),
+            ("Bash", "cat '.env'"),
+            ("Bash", 'cat "$HOME/project/.env"'),
+            ("Bash", "cat .env; ls"),
+            ("Bash", "cat .env|sort"),
+            ("Bash", "sort <.env>sorted.txt"),
+            ("Bash", "echo $(cat .env)"),
+            ("Bash", "git show HEAD:.env"),
+            ("Bash", "docker run --env-file=.env app"),
+            ("PowerShell", "Get-Content .env,README.md"),
+            ("PowerShell", "Get-Content C:\\project\\.env"),
+            ("Bash", "ls\ncat .env\nls"),
+            ("Bash", "cat .env\\\n  | sort"),
+            ("Bash", "cat .env\\\r\n  | sort"),
+            ("Bash", "cat .en\\\nv"),
+            ("Bash", "cat .env."),
+            ("Bash", "cp .env.example .env"),
+            ("Bash", "cp .env .env.example"),
+        ],
+        ids=[
+            "last_word",
+            "single_quotes",
+            "double_quotes_and_path",
+            "before_semicolon",
+            "before_pipe",
+            "between_redirects",
+            "in_substitution",
+            "after_colon",
+            "after_equals_sign",
+            "before_comma",
+            "windows_path",
+            "on_its_own_line",
+            "before_continued_line",
+            "before_continued_line_with_windows_ending",
+            "split_over_two_lines",
+            "trailing_dot",
+            "after_template",
+            "before_template",
+        ],
+    )
+    def test_blocks_command_that_names_environment_file(self, run_main, tool_name, command):
+        assert run_main(tool_name, {"command": command}) == 2
+
+    @pytest.mark.parametrize(
+        ("tool_name", "command"),
+        [
+            ("Bash", ""),
+            ("Bash", "git status"),
+            ("Bash", "env | sort"),
+            ("PowerShell", "$env:PATH"),
+            ("Bash", "node -p process.env.HOME"),
+            ("Bash", "source .venv/bin/activate"),
+            ("Bash", "source .env/bin/activate"),
+            ("Bash", "diff .env.sample .env.example"),
+        ],
+        ids=[
+            "empty",
+            "no_file",
+            "env_command",
+            "powershell_variable",
+            "javascript_variable",
+            "virtual_environment",
+            "folder",
+            "templates",
+        ],
+    )
+    def test_allows_other_command(self, run_main, tool_name, command):
+        assert run_main(tool_name, {"command": command}) == 0
+
+
+class TestMainOtherTool:
+    def test_allows_tool_that_does_not_read_files(self, run_main):
+        assert run_main("Write", {"file_path": ".env.local", "content": "KEY=1"}) == 0
+
+
+class TestMainScript:
+    @pytest.fixture
+    def blocked_event(self):
+        return {"tool_name": "Read", "tool_input": {"file_path": "/project/.env"}}
+
+    @pytest.mark.parametrize(
+        "event",
+        [
+            HARMLESS_EVENT,
+            {"tool_name": "Read", "tool_input": {"file_path": "/café/“notes”.md"}},
+        ],
+        ids=["plain_text", "accents_and_curly_quotes"],
+    )
+    def test_exits_with_code_0_when_allowed(self, script, event):
+        assert run_script(script, event).returncode == 0
+
+    def test_writes_nothing_when_allowed(self, script):
+        result = run_script(script, HARMLESS_EVENT)
+        assert (result.stdout, result.stderr) == ("", "")
+
+    @pytest.mark.doc_example
+    def test_exits_with_code_2_when_blocked(self, script, blocked_event):
+        assert run_script(script, blocked_event).returncode == 2
+
+    def test_writes_the_reason_to_stderr_when_blocked(self, script, blocked_event):
+        result = run_script(script, blocked_event)
+        assert result.stderr.startswith("Blocked: reading environment files")
+
+
+class TestMainCrash:
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "event",
+        [
+            "",
+            "{not json",
+            [],
+            {"tool_input": {"file_path": "README.md"}},
+            {"tool_name": "Read"},
+            {"tool_name": "Read", "tool_input": None},
+        ],
+        ids=[
+            "empty_input",
+            "invalid_json",
+            "list_instead_of_object",
+            "no_tool_name",
+            "no_tool_input",
+            "null_tool_input",
+        ],
+    )
+    def test_exits_with_code_2_when_main_crashes(self, script, event):
+        assert run_script(script, event).returncode == 2
+
+    @pytest.mark.parametrize("part", ["crashed", "JSONDecodeError: "], ids=["crash", "error"])
+    def test_writes_the_crash_and_its_error_to_stderr_when_main_crashes(self, script, part):
+        assert part in run_script(script, "{not json").stderr
+
+
+class TestLoadingCrash:
+    @pytest.fixture
+    def run_broken_copy(self, script, tmp_path):
+        def run(old, new):
+            copy = tmp_path / script.name
+            copy.write_text(script.read_text(encoding="utf-8").replace(old, new, 1), "utf-8")
+            return run_script(copy, HARMLESS_EVENT)
+
+        return run
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("old", "new"),
+        [
+            ("SAFE_SUFFIXES = (", "SAFE_SUFFIXES = (missing_name, "),
+            ("re.compile(", 're.compile("(" '),
+        ],
+        ids=["missing_name", "bad_regular_expression"],
+    )
+    def test_exits_with_code_2_when_file_crashes_while_loading(self, run_broken_copy, old, new):
+        """The event is one the real script allows, so only the crash can give this exit code."""
+        assert run_broken_copy(old, new).returncode == 2
+
+    def test_writes_the_error_to_stderr_when_file_crashes_while_loading(self, run_broken_copy):
+        result = run_broken_copy("re.compile(", 're.compile("(" ')
+        assert "PatternError: missing )" in result.stderr
+
+
+class TestSettings:
+    @pytest.mark.doc_example
+    def test_block_when_hook_cannot_start(self, script):
+        """The hook can't catch a syntax error or a missing Python itself, so Claude Code must."""
+        settings = json.loads((script.parents[1] / "settings.json").read_text(encoding="utf-8"))
+        hooks = [hook for entry in settings["hooks"]["PreToolUse"] for hook in entry["hooks"]]
+        assert [hook["onFailure"] for hook in hooks if script.name in hook["command"]] == ["block"]

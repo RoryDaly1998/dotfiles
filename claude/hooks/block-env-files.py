@@ -48,15 +48,18 @@ FILE_FIELDS = {
 # The characters that can be part of a file name or a wildcard in one.
 NAME = r"\w.*?\[\]\-"
 
-# A whole file name, so .venv and .env/bin/activate don't match.
+SAFE_ENDING = "|".join(re.escape(suffix) for suffix in SAFE_SUFFIXES)
+
+# A whole file name, so .venv and .env/bin/activate don't match. A name can end in a dot, because
+# Windows ignores that dot and opens the file.
 ENV_FILE = re.compile(
     rf"""
     (?<![{NAME}])
     (
-        [*?]*\.env\.[{NAME}]+                                  # .env.local, .env.*, *.env.local
-        | \.env\.(?=\{{)                                       # .env.{{local,prod}}
-        | [{NAME}]*\.env(?:[*?\[][{NAME}]*)?                   # .env, prod.env, *.env, .env*
-        | [{NAME}]*\.\{{(?:[^{{}}\s]*,)?env(?:,[^{{}}\s]*)?\}}  # *.{{env,json}}
+        [*?]*\.env\.[{NAME}]+                     # .env.local, .env.*, *.env.local
+        | [{NAME}]*\.env(?:[*?\[][{NAME}]*|\.+)?  # .env, prod.env, .env*, .env.{{local,prod}}
+        | [{NAME}]*\.\{{(?:[^{{}}\s]*,)?          # *.{{env,json}}, *.{{json,env.local}}
+          env(?![{NAME}]*(?:{SAFE_ENDING})[,}}])(?:[.*?\[][{NAME}]*)?
     )
     (?![{NAME}/\\])
     """,
@@ -81,7 +84,9 @@ def main() -> int:
 
 def _names_env_file(text: str) -> bool:
     """Return whether the text names an environment file that isn't a template."""
-    return any(not name.lower().endswith(SAFE_SUFFIXES) for name in ENV_FILE.findall(text))
+    # A backslash at the end of a line joins it to the next one in Bash.
+    names = ENV_FILE.findall(re.sub(r"\\\r?\n", "", text))
+    return any(not name.lower().rstrip(".").endswith(SAFE_SUFFIXES) for name in names)
 
 
 if __name__ == "__main__":
