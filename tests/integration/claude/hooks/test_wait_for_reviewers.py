@@ -153,7 +153,7 @@ class TestMainWaitForNobody:
             {"background_tasks": [build_reviewer_task("a1", agent_type="code-reviewer")]},
             {"background_tasks": [build_reviewer_task("a1", status="completed")]},
             {"background_tasks": [build_reviewer_task("a1", status="failed")]},
-            {"background_tasks": [{"id": "a1", "agent_type": "test-class-reviewer"}]},
+            {"background_tasks": [{"id": "a1", "agent_type": "python-test-class-reviewer"}]},
         ],
         ids=[
             "no_task_list",

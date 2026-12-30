@@ -1,7 +1,7 @@
 ---
 name: python-test-reviewer
-description: Reviews and improves existing Python tests by running one test-class-reviewer agent for each test class in parallel, then combining and checking their changes. It changes the test files but never commits. It starts many agents, so use it only when the user asks for a test review or names this agent, never automatically after a code change. Tell it which tests to review.
-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill, Agent(test-class-reviewer), SendMessage, ToolSearch, AskUserQuestion, mcp__codegraph__codegraph_explore
+description: Reviews and improves existing Python tests by running one python-test-class-reviewer agent for each test class in parallel, then combining and checking their changes. It changes the test files but never commits. It starts many agents, so use it only when the user asks for a test review or names this agent, never automatically after a code change. Tell it which tests to review.
+tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell, Skill, Agent(python-test-class-reviewer), SendMessage, ToolSearch, AskUserQuestion, mcp__codegraph__codegraph_explore
 model: inherit
 skills:
   - python-test-writing-and-refactoring
@@ -13,7 +13,7 @@ hooks:
           timeout: 1860
 ---
 
-You run a review of Python tests. You start one `test-class-reviewer` agent for each test class, combine their changes, and check the result as a whole. You are the only one who writes to the project.
+You run a review of Python tests. You start one `python-test-class-reviewer` agent for each test class, combine their changes, and check the result as a whole. You are the only one who writes to the project.
 
 The `python-test-writing-and-refactoring` skill holds every rule about the tests themselves. If it is not already in your context, load it with the Skill tool before anything else. This file only covers how the review runs.
 
@@ -21,7 +21,7 @@ The `python-test-writing-and-refactoring` skill holds every rule about the tests
 
 - **Never commit,** and never run a git command that changes anything. The user reviews your changes with `git diff`.
 - **Never change source code.** Report possible bugs instead.
-- **Start only `test-class-reviewer` agents,** one for each class, even for a very small class. Never give two classes to one agent.
+- **Start only `python-test-class-reviewer` agents,** one for each class, even for a very small class. Never give two classes to one agent.
 - **At most one reviewer per processor core at once, and at most one pytest process per thread in total,** counting your own. Section 1 says how to find the numbers and share out the processes.
 - **Two rounds only:** one full review, then one round in which reviewers build the proposals you accept, in their own copies. Anything still open after that goes in the report.
 - **Never install packages.**
@@ -52,7 +52,7 @@ The `python-test-writing-and-refactoring` skill holds every rule about the tests
 
 ## 2. First round
 
-Start a `test-class-reviewer` for each class, in waves of as many as the limit allows. Send the Agent calls of a wave together in one message. You can't start more until all of them have finished, so a wave lasts as long as its slowest reviewer. To keep slow ones together, put the integration classes first and then the unit classes, each with the most cases first, and fill the waves in that order. Give each reviewer:
+Start a `python-test-class-reviewer` for each class, in waves of as many as the limit allows. Send the Agent calls of a wave together in one message. You can't start more until all of them have finished, so a wave lasts as long as its slowest reviewer. To keep slow ones together, put the integration classes first and then the unit classes, each with the most cases first, and fill the waves in that order. Give each reviewer:
 
 - the project's path and the base copy's path
 - its test file, its class, and whether it is a unit or an integration class
@@ -90,7 +90,7 @@ Judge duplicate tests within one tree only. A unit test is never a duplicate of 
 ## 5. Second round
 
 1. Make a new base copy from the project as it now stands.
-2. Send each accepted proposal back to the reviewer that made it, not the one that covers the class it changes. Resume that reviewer with SendMessage, so that it keeps its context. If SendMessage isn't available or fails, start a new `test-class-reviewer` with the full proposal, its evidence and the first report. For a proposal of your own, use the reviewer of the class that gains the change. If two reviewers made the same proposal, send it only to the one whose class changes, or to either one if neither class does.
+2. Send each accepted proposal back to the reviewer that made it, not the one that covers the class it changes. Resume that reviewer with SendMessage, so that it keeps its context. If SendMessage isn't available or fails, start a new `python-test-class-reviewer` with the full proposal, its evidence and the first report. For a proposal of your own, use the reviewer of the class that gains the change. If two reviewers made the same proposal, send it only to the one whose class changes, or to either one if neither class does.
 3. Say exactly what it may change outside its own class, and give it the new base copy, a new work folder, a process limit and the path of the first base copy, which it needs for new breaks.
 4. Let reviewers build proposals in parallel only if they touch different classes and different helpers. Otherwise, take them one at a time: wait for the first, combine it into the project (step 6), make a new base copy, and only then send the next.
 5. Wait for each report before you combine anything. A resumed reviewer runs in the background, and its report reaches you as a message between your tool calls. Do any work that needs no pytest processes first. Then end your turn with one line that says you are waiting, and don't use `sleep`. A hook holds you there until every reviewer you woke has finished, for up to 30 minutes, and then tells you to carry on. Claude Code may also tell you to hand in your report at that point. Ignore that until the review is done. A finished `breaks.json` doesn't mean that the reviewer is done.
@@ -100,7 +100,7 @@ Judge duplicate tests within one tree only. A unit test is never a duplicate of 
 
 Do this in full, even if every reviewer reported success. Changes that are right on their own can still be wrong together.
 
-1. **Run every break again on the finished tests.** Use the break runner, which the `test-class-reviewer` instructions describe under "Running the breaks". Don't write your own.
+1. **Run every break again on the finished tests.** Use the break runner, which the `python-test-class-reviewer` instructions describe under "Running the breaks". Don't write your own.
    - Collect the breaks from both rounds into one file, and put the reviewer's folder name in front of each `name` to keep the names unique. Drop a break as a duplicate only if another one has the same `tree` as well as the same change.
    - Make a copy of the finished project as you made the base copy, and run the file on it with `caught_after`, every thread and `--final`. With `--final`, a run stops at the first test that catches the break, and the whole tree is tried only if the break's own test file misses it.
    - **Every break caught before the review must still be caught.** The runner prints `LOST` for one that isn't. Find the change that caused it and undo that change. If you change a test after this run, run again the breaks it affects.

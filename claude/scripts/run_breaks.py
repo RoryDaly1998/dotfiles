@@ -1,8 +1,8 @@
 """Run deliberate mistakes ("breaks") against the tests and save which tests catch each one.
 
-test-class-reviewer and python-test-reviewer describe the breaks.json file and how to use this.
-Every break is checked before any test runs, so one bad break can't stop a long run partway. The
-tests run in temporary copies of the given folder, which is never changed itself.
+python-test-class-reviewer and python-test-reviewer describe the breaks.json file and how to use
+this. Every break is checked before any test runs, so one bad break can't stop a long run partway.
+The tests run in temporary copies of the given folder, which is never changed itself.
 
 It must also run on the Python version of the project under review, which can be older than this
 repo's.

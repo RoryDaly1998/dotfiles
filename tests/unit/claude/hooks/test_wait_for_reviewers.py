@@ -258,7 +258,7 @@ class TestRunningReviewers:
             (
                 {
                     "background_tasks": [
-                        build_reviewer_task("a1", agent_type="my-test-class-reviewer")
+                        build_reviewer_task("a1", agent_type="my-python-test-class-reviewer")
                     ]
                 },
                 set(),
@@ -266,14 +266,14 @@ class TestRunningReviewers:
             (
                 {
                     "background_tasks": [
-                        build_reviewer_task("a1", agent_type="test-class-reviewer-2")
+                        build_reviewer_task("a1", agent_type="python-test-class-reviewer-2")
                     ]
                 },
                 set(),
             ),
             ({"background_tasks": [build_reviewer_task("a1", status="failed")]}, set()),
             (
-                {"background_tasks": [{"id": "a1", "agent_type": "test-class-reviewer"}]},
+                {"background_tasks": [{"id": "a1", "agent_type": "python-test-class-reviewer"}]},
                 set(),
             ),
             (

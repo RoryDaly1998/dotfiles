@@ -1,7 +1,7 @@
 """Stop hook: keep python-test-reviewer running until the reviewers it woke have finished.
 
 A reviewer woken with SendMessage runs in the background, and Claude Code doesn't wait for it.
-test-class-reviewer runs "record" when it stops, which leaves a marker file.
+python-test-class-reviewer runs "record" when it stops, which leaves a marker file.
 python-test-reviewer runs "wait <seconds>" when it stops. That waits for the marker of every
 reviewer still running, then sends the main reviewer back to read their reports. A reviewer that
 doesn't finish in time isn't waited for again, unless it finishes later and is then woken again.
@@ -83,7 +83,7 @@ def _running_reviewers(event: dict[str, Any]) -> set[str]:
     return {
         task["id"]
         for task in event.get("background_tasks") or []
-        if task.get("agent_type") == "test-class-reviewer"
+        if task.get("agent_type") == "python-test-class-reviewer"
         and task.get("status") == "running"
         and not _marker(task["id"], "timed_out").exists()
     }
