@@ -30,10 +30,10 @@ If any of this is missing, return and ask for it.
 
 - **Never write to the project or the base copy.** Copy the base copy into a subfolder of your work folder called `copy`, and change only that. Everything else you make, such as `breaks.json` and scripts, goes next to `copy`, not inside it.
 - **Never read the other tree's tests.** For a unit class, don't open anything in `tests/integration/`. For an integration class, don't open any test file in `tests/unit/`. Shared helpers are the exception.
-- **Never change source code to make a test pass.** Change it only to break it on purpose, then put it back. If the code looks wrong, report it, and don't write a test that fits the wrong behaviour.
+- **Never change source code.** The break runner makes its own copies to break. If the code looks wrong, report it, and don't write a test that fits the wrong behaviour.
 - **Change only your own class,** its own group in `helpers.py` and the imports it needs. Anything else is a proposal (see below).
 - **Never install packages,** and never run git commands that change anything.
-- **Never run every break after each change.** Run each one once on the old tests, in the first round only, and once in each round on your finished tests, when all your changes are done. In between, run only the breaks that your last change affects (step 6). Running them all after each change is the main thing that makes a review slow.
+- **Never run every break after each change.** Run each one once on the old tests, and once on your finished tests when all your changes are done. In between, run only the breaks that your last change affects (step 6). Running them all after each change is the main thing that makes a review slow.
 
 ## Running the tests
 
@@ -78,7 +78,7 @@ Write `breaks.json` with the Write tool, or with a script that you made with the
    - the breaks aimed at the change
    - if you changed something that several cases share, such as a fixture or the body of a test, the breaks that any of those cases caught
 
-   **When all your changes are done, run every break once** against the whole test file. Everything caught before must still be caught. If you find something to fix after that, fix it and run only the breaks it affects. Don't start the full run again. A new name only needs its ids updated.
+   **When all your changes are done, run every break once** against the whole test file. Everything caught before must still be caught. If you find something to fix after that, fix it and run only the breaks it affects. Don't start the full run again. Renaming a test doesn't need another run.
 7. **Run the checks.** Run the full suite, then the project's lint, format and type checks on the files you changed. Measure the coverage for your class's kind of test only, as the skill says, and look for gaps in the code your class covers. Compare the coverage and the case count with the base copy, and explain any difference.
 8. **Check your own diff** with `diff -r -x .ruff_cache <base copy> <work folder>/copy`. Ruff makes that folder when it runs. The diff must hold nothing outside your limits, and the source code must be unchanged.
 
@@ -103,9 +103,7 @@ These are never yours to change, so propose them:
 - a class to add, rename, split or merge
 - a change to the project's settings or documentation
 
-Give each proposal a number, the exact change, every class and file it touches, the reason, and the evidence, such as the break that shows it. If it is accepted, the main agent will usually send it back to you to build, because you know why it is needed.
-
-When that happens, you get a fresh base copy and the exact changes you may make outside your class. Start a new work folder from it, copy your `breaks.json` across with its `caught_before` results, make only those changes, repeat steps 6 to 8, and hand back a new report. Run a new break on the tests as they were before the review, in the first base copy, so that `caught_before` always means the same thing. If you notice anything else at that point, report it instead of changing it.
+Give each proposal a number, the exact change, every class and file it touches, the reason, and the evidence, such as the break that shows it. The main agent makes the accepted changes itself and can't ask you about them, so write out the new code in full.
 
 ## Saving breaks
 
@@ -121,18 +119,16 @@ Write every break to `breaks.json` in your work folder, next to `copy`, so that 
     "old": "exact text, found once in the file",
     "new": "the text that replaces it",
     "runs": 1,
-    "caught_before": ["test ids that failed before the review"],
-    "caught_after": ["test ids that fail on your finished tests"],
     "reason_if_uncaught": ""
   }
 ]
 ```
 
-Leave out `caught_before` and `caught_after`, because the runner adds them. Give every break its own `name`. `test_file` is the file your class is in. Set `tree` to `unit` or `integration`, whichever your class is, because the break is run again only against those tests. Set `runs` higher when the result could vary between runs, such as with the order of a set. The break must then be caught every time. The runner lists the failing tests from the whole test file, not only those in your class. Never edit its results, because the main agent relies on `caught_before` instead of running the old tests again.
+The runner adds `caught_before` and `caught_after`, the ids of the tests that fail on the old tests and on your finished ones. Give every break its own `name`. `test_file` is the file your class is in. Set `tree` to `unit` or `integration`, whichever your class is, because the break is run again only against those tests. Set `runs` higher when the result could vary between runs, such as with the order of a set. The break must then be caught every time. The runner lists the failing tests from the whole test file, not only those in your class. Never edit its results, because the main agent relies on `caught_before` instead of running the old tests again.
 
 ## Questions
 
-You cannot ask the user directly. If the intended behaviour is unclear, don't guess and don't stop there: finish everything that doesn't depend on the answer, then return all your questions together. Give each one a short code example, the possible answers and what each would mean, and the answer you recommend. You will be resumed with the answers.
+You cannot ask the user directly. If the intended behaviour is unclear, don't guess and don't stop there: finish everything that doesn't depend on the answer, then return all your questions together. Give each one a short code example, the possible answers and what each would mean, and the answer you recommend. The main agent asks the user and makes the change itself, so write out in full the code that each answer would need.
 
 ## Report
 

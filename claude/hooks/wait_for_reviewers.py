@@ -4,7 +4,7 @@ The reviewers run in the background, and Claude Code doesn't keep python-test-re
 they finish. python-test-class-reviewer runs "record" when it stops, which leaves a marker file.
 python-test-reviewer runs "wait <seconds>" when it stops. That waits for the next marker, deletes it
 and sends the main reviewer back to read the report. If no reviewer finishes in time, the ones still
-running aren't waited for again, unless they finish later and are then woken again.
+running aren't waited for again.
 """
 
 import contextlib
@@ -39,7 +39,6 @@ def main() -> None:
 
     if sys.argv[1] == "record":
         _marker(session_id, event["agent_id"], "finished").touch()
-        _marker(session_id, event["agent_id"], "timed_out").unlink(missing_ok=True)
         return
 
     message = _wait_for_reviewer(session_id, _running_reviewers(event), float(sys.argv[2]))

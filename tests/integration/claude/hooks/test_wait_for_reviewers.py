@@ -77,16 +77,6 @@ class TestMainRecord:
         record("a1")
         assert (marker_folder / "s1.a1.finished").stat().st_mtime > START
 
-    def test_deletes_timed_out_marker_only_of_reviewer_that_stops(
-        self, record, add_marker, marker_folder
-    ):
-        add_marker("s1.a1.timed_out", 60)
-        add_marker("s1.a2.timed_out", 60)
-        add_marker("s2.a1.timed_out", 60)
-        record("a1")
-        names = {marker.name for marker in marker_folder.iterdir()}
-        assert names == {"s1.a1.finished", "s1.a2.timed_out", "s2.a1.timed_out"}
-
 
 class TestMainWaitForNobody:
     @pytest.mark.parametrize(
@@ -167,14 +157,6 @@ class TestMainWait:
         wait("a1", "a2")
         assert "have finished: a1." in wait("a1")["reason"]
 
-    @pytest.mark.doc_example
-    def test_waits_again_for_reviewer_that_was_woken_again(self, record, wait, clock):
-        record("a1")
-        wait("a1")
-        clock.actions = {START + 5: lambda: record("a1")}
-        wait("a1")
-        assert clock.now == START + 5
-
     def test_waits_only_for_reviewer_when_other_task_is_running(self, record, run_main, clock):
         clock.actions = {START + 3: lambda: record("a1")}
         run_main({"background_tasks": [SHELL_TASK, build_reviewer_task("a1")]}, "wait", "1800")
@@ -252,17 +234,6 @@ class TestMainTimeOut:
         wait("a1", seconds="5")
         record("a1")
         assert "have finished: a1." in wait()["reason"]
-
-    @pytest.mark.doc_example
-    def test_waits_again_for_reviewer_that_timed_out_finished_and_was_woken_again(
-        self, record, wait, clock
-    ):
-        wait("a1", seconds="5")
-        record("a1")
-        wait("a1")
-        clock.actions = {START + 8: lambda: record("a1")}
-        wait("a1")
-        assert clock.now == START + 8
 
 
 class TestMainScript:

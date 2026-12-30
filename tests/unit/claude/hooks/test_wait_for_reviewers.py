@@ -68,12 +68,11 @@ class TestMain:
             wait_for_reviewers.main()
 
     @pytest.mark.usefixtures("record_mode")
-    def test_calls_mkdir_then_touch_then_unlink_when_recording(self, calls):
+    def test_calls_mkdir_then_touch_when_recording(self, calls):
         wait_for_reviewers.main()
         assert calls.mock_calls == [
             call.mkdir(exist_ok=True),
             call.s1_a1_finished.touch(),
-            call.s1_a1_timed_out.unlink(missing_ok=True),
         ]
 
     @pytest.mark.usefixtures("wait_mode")
@@ -87,12 +86,12 @@ class TestMain:
 
     @pytest.mark.parametrize(
         "name",
-        ["mkdir", "s1_a1_finished.touch", "s1_a1_timed_out.unlink"],
-        ids=["mkdir", "touch", "unlink"],
+        ["mkdir", "s1_a1_finished.touch"],
+        ids=["mkdir", "touch"],
     )
     @pytest.mark.usefixtures("record_mode")
-    def test_propagates_error_from_mkdir_touch_and_unlink(self, calls, name):
-        """A hidden failure would make the main reviewer wait too long, or not at all."""
+    def test_propagates_error_from_mkdir_and_touch(self, calls, name):
+        """A hidden failure would leave the main reviewer waiting until its time runs out."""
         calls.configure_mock(**{f"{name}.side_effect": OSError("disk full")})
         with pytest.raises(OSError, match="disk full"):
             wait_for_reviewers.main()
@@ -250,10 +249,19 @@ class TestTakeFinished:
             (["s1.a1.finished"], ["a1"]),
             (["s1.a2.finished", "s1.a1.finished", "s1.a3.finished"], ["a1", "a2", "a3"]),
             (["s1. Agent.2.finished.finished"], [" Agent.2.finished"]),
+            (["s1.a1.finished", "s1.a1.timed_out"], ["a1"]),
             (["s1.a1.timed_out"], []),
             (["s2.a1.finished", "s12.a1.finished"], []),
         ],
-        ids=["none", "one", "several", "id_with_dots", "timed_out", "other_sessions"],
+        ids=[
+            "none",
+            "one",
+            "several",
+            "id_with_dots",
+            "finished_after_timing_out",
+            "timed_out",
+            "other_sessions",
+        ],
     )
     def test_returns_ids_of_finished_reviewers_in_order(self, marker_folder, names, expected):
         for name in names:
