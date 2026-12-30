@@ -42,20 +42,37 @@ Run this from inside `copy`, with the project's path filled in:
 uv run --no-sync --project "<project>" python -B -m pytest -p no:cacheprovider
 ```
 
-If the project doesn't use uv, use its own Python and tell the main agent. Before you rely on any result, prove once that your copy is what runs: add `raise RuntimeError("copy")` to the source file under test, check that the tests fail with it, and put the file back. If the copy isn't what runs, every break will look uncaught.
+If the project doesn't use uv, use its own Python and tell the main agent.
 
 Before any run with `--cov`, set the `COVERAGE_FILE` environment variable to a path in your work folder outside `copy`, so that the coverage file doesn't show up in your diff.
 
-Give every run a time limit, because a break can make a loop run forever. Never run more pytest processes at once than you were given. While you work, run only your class, or only the cases you changed, and split slow runs into parts. Run the whole test file only where a step says so.
+Give every run a time limit. Never run more pytest processes at once than you were given. While you work, run only your class, or only the cases you changed, and split slow runs into parts. Run the whole test file only where a step says so.
+
+## Running the breaks
+
+Never write your own script to run breaks. Use the break runner, which works on `breaks.json` (see "Saving breaks") and fills in `caught_before` or `caught_after`:
+
+```
+uv run --no-sync --project "<project>" python -B "$HOME/.claude/skills/python-test-writing-and-refactoring/run_breaks.py" <breaks.json> <folder> <caught_before or caught_after> <processes> [names of breaks]
+```
+
+- **Folder:** the base copy for `caught_before`, and your `copy` for `caught_after`. The runner works in temporary copies of it and never changes it.
+- **Names:** leave them out to run every break, or list the ones to run.
+- **It checks first:** nothing runs if a break's `old` text isn't found exactly once, the broken file isn't valid, or the break changes nothing. It also stops if the tests already fail, or if they don't use the copy.
+- **It stops runs that take too long,** along with any processes they leave behind. Such a break counts as caught, with `time limit` in place of the test ids.
+- **It prints only the breaks that nothing caught** and the total. Read the test ids in `breaks.json`.
+- **Give the command the longest time limit you can.** The results are saved as it goes, so if it is cut short, run only the breaks that have no result yet. Never run it twice at once on the same `breaks.json`.
+
+Write `breaks.json` with the Write tool, or with a script that you made with the Write tool. A hook can block a shell command because of the text of a break inside it.
 
 ## Steps
 
 1. **Read.** Read the project's `CLAUDE.md`, the unit under test and the code it calls, the documentation that describes its behaviour, the whole test file and the helpers it uses. Read the other classes in the file for context only. If a helper file you read holds a helper that no test or other helper uses in either tree, propose removing it. Search `tests/` for its name to check, without opening the other tree's tests.
-2. **List the behaviour.** From the documentation and the code's purpose, list every input, branch, boundary, error and rule that belongs in this class. Compare the list with the cases. Intended behaviour comes from the documentation, the docstrings in the source and the user, never from what the code returns now. A docstring counts even when no other document mentions the rule, but it doesn't earn the `doc_example` marker. If a docstring and the documentation disagree, ask (see Questions).
+2. **List the behaviour.** From the documentation and the code's purpose, list every input, branch, boundary, error and rule that belongs in this class. Compare the list with the cases. Intended behaviour comes from the documentation, the docstrings in the source and the user, never from what the code returns now. A docstring counts even when no other document mentions the rule, but it doesn't earn the `doc_example` marker. If a docstring and the documentation disagree, ask (see Questions). Then **look for bugs in the unbroken code:** think of inputs that real use would produce, especially ones that no case covers, run them, and compare each result with the intended behaviour. Breaks only test the tests, so they can't find these bugs.
 3. **Check every rule in the skill** against every test and case in the class, one at a time. If you cannot tell from a test's name why it exists, treat that as a problem to fix.
-4. **Break the code before changing any test.** Make as many different breaks as you can: at least one for every line, branch, argument and message, then wrong orders, dropped or extra items, wrong names, and special cases handled wrongly. Where a test compares with `==`, also try a break that returns an equal but different object, such as the later of two equal values. `==` can't show that, so if the intended behaviour says which object comes back, the case needs `is`. For an integration class, break all the code its scenario runs through. Run each break once against the whole test file as it was before the review, and save which tests catch it (see below). **Never run it on the old tests again,** because they don't change and neither does the result. A break you think of later gets its own single run on them.
+4. **Break the code before changing any test.** Make as many different breaks as you can: at least one for every line, branch, argument and message, then wrong orders, dropped or extra items, wrong names, and special cases handled wrongly. Where a test compares with `==`, also try a break that returns an equal but different object, such as the later of two equal values. `==` can't show that, so if the intended behaviour says which object comes back, the case needs `is`. For an integration class, break all the code its scenario runs through. Run each break once against the whole test file as it was before the review, with `caught_before`. **Never run it on the old tests again,** because they don't change and neither does the result. A break you think of later gets its own single run on them.
 5. **Look into every break your class misses.** The run in step 4 covered the whole file, so it already shows whether another class catches it. If nothing does, find a real input that shows it and add a case. If that case belongs in another class, propose it. If you think no input can show it, try some before saying so.
-6. **Make your changes, and run only the breaks each one affects.** Write your break script so that it takes the names of the breaks to run, and give it a list each time. After a change, that list is:
+6. **Make your changes, and run only the breaks each one affects.** Give the runner their names, with `caught_after`. After a change, those are:
    - the breaks that the changed or removed cases caught
    - the breaks aimed at the change
    - if you changed something that several cases share, such as a fixture or the body of a test, the breaks that any of those cases caught
@@ -99,6 +116,7 @@ Write every break to `breaks.json` in your work folder, next to `copy`, so that 
     "name": "short_name_of_the_mistake",
     "tree": "unit",
     "file": "src/my_package/module.py",
+    "test_file": "tests/unit/my_package/test_module.py",
     "old": "exact text, found once in the file",
     "new": "the text that replaces it",
     "runs": 1,
@@ -109,7 +127,7 @@ Write every break to `breaks.json` in your work folder, next to `copy`, so that 
 ]
 ```
 
-Set `tree` to `unit` or `integration`, whichever your class is, because the break is run again only against those tests. Set `runs` higher when the result could vary between runs, such as with the order of a set. The break must then be caught every time. List the failing tests from the whole test file in both `caught_before` and `caught_after`, not only those in your class, because the main agent relies on `caught_before` instead of running the old tests again.
+Leave out `caught_before` and `caught_after`, because the runner adds them. Give every break its own `name`. `test_file` is the file your class is in. Set `tree` to `unit` or `integration`, whichever your class is, because the break is run again only against those tests. Set `runs` higher when the result could vary between runs, such as with the order of a set. The break must then be caught every time. The runner lists the failing tests from the whole test file, not only those in your class. Never edit its results, because the main agent relies on `caught_before` instead of running the old tests again.
 
 ## Questions
 
@@ -126,5 +144,5 @@ Use plain, simple words and short sentences. Return:
 5. **Breaks:** how many you made, how many were caught before and after, and every one not caught, with the reason and what you tried.
 6. **Proposals:** numbered, as described above.
 7. **Checks:** the results of the tests, coverage, lint and type checks, with any differences explained. If something failed or was skipped, say so.
-8. **Possible bugs** in the source code, each with an example.
+8. **Possible bugs** in the source code, each with an example. If you suggest a fix, say what else it would change, and name any existing test that expects the opposite.
 9. **Questions.**

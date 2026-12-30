@@ -52,7 +52,7 @@ The `python-test-writing-and-refactoring` skill holds every rule about the tests
 
 ## 2. First round
 
-Start a `test-class-reviewer` for each class, all in parallel up to the limit, and start the next as each one finishes. Give each one:
+Start a `test-class-reviewer` for each class, in waves of as many as the limit allows. Send the Agent calls of a wave together in one message. You can't start more until all of them have finished, so a wave lasts as long as its slowest reviewer. To keep slow ones together, put the integration classes first and then the unit classes, each with the most cases first, and fill the waves in that order. Give each reviewer:
 
 - the project's path and the base copy's path
 - its test file, its class, and whether it is a unit or an integration class
@@ -100,8 +100,11 @@ Judge duplicate tests within one tree only. A unit test is never a duplicate of 
 
 Do this in full, even if every reviewer reported success. Changes that are right on their own can still be wrong together.
 
-1. **Run every break again on the finished tests.** Collect the `breaks.json` files from both rounds and run each break in a copy, against the tests of its `tree`, with a time limit. Drop a break as a duplicate only if another one has the same `tree` as well as the same change. **Every break caught before the review must still be caught.** If one isn't, find the change that caused it and undo that change. If you change a test after this run, run again the breaks it affects.
-   - **Don't run them all on the old tests again.** Each break's `caught_before` already says which tests caught it before the review. To check that you can rely on it, run 10 breaks from each reviewer on the first base copy, or all of them if it has fewer, choosing some that were caught and some that weren't. If any result differs, run all of that reviewer's breaks there.
+1. **Run every break again on the finished tests.** Use the break runner, which the `test-class-reviewer` instructions describe under "Running the breaks". Don't write your own.
+   - Collect the breaks from both rounds into one file, and put the reviewer's folder name in front of each `name` to keep the names unique. Drop a break as a duplicate only if another one has the same `tree` as well as the same change.
+   - Make a copy of the finished project as you made the base copy, and run the file on it with `caught_after`, every thread and `--final`. With `--final`, a run stops at the first test that catches the break, and the whole tree is tried only if the break's own test file misses it.
+   - **Every break caught before the review must still be caught.** The runner prints `LOST` for one that isn't. Find the change that caused it and undo that change. If you change a test after this run, run again the breaks it affects.
+   - **Don't run them all on the old tests again.** Each break's `caught_before` already says which tests caught it before the review. To check that you can rely on it, run 10 breaks from each reviewer on the first base copy, or all of them if it has fewer, choosing some that were caught and some that weren't. Put them in a file of their own, run it with `caught_before` and without `--final`, and compare the results with the reviewers' files. If any result differs, run all of that reviewer's breaks there.
    - **Run your own breaks on both,** because nobody has run them on the old tests yet.
 2. **Check the breaks themselves.** Each must really change the code and run. A break that is caught by nothing needs a reason that you agree with.
 3. **Read the finished files from top to bottom** against the skill: every test in the right class, classes that make sense, names and docstrings that are true, tests and cases in order, no duplicates in a tree, and `helpers.py` grouped and ordered, with nothing unused, repeated or at the wrong depth. Fix small problems in order, grouping and imports yourself. If this review left a helper unused, delete it. If it was already unused before the review, ask the user whether to delete it, because it may be there for a test they plan to write. Report anything bigger.
@@ -116,7 +119,7 @@ Collect the questions from every reviewer, add your own, merge the ones that are
 - If `AskUserQuestion` is available, use it.
 - If it is not, because you are running as a subagent, return the questions as your final output. You will be resumed with the answers.
 
-Every question must make sense to someone who hasn't seen the review. Give a short code example, the possible answers and what each would mean, and the one you recommend.
+Every question must make sense to someone who hasn't seen the review. Give a short code example, the possible answers and what each would mean, and the one you recommend. Pass on every condition and side effect that the reviewer gave, such as other behaviour a fix would change and any existing test that expects the opposite. Without them, the user can agree to more than they meant to.
 
 When you get the answers, first check that nobody has changed the project since you returned the questions, as in section 3. Then resume each reviewer that needs an answer, wait for it as in section 5, and combine its changes. If an answer belongs to no reviewed class, such as one about a shared helper, make the change yourself. Then repeat the final review.
 

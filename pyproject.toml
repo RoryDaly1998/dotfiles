@@ -1,4 +1,5 @@
-# Only for testing the Claude Code hooks in claude/hooks. The rest of the repo isn't Python.
+# Only for testing the Python scripts in claude/hooks and claude/skills. The rest of the repo isn't
+# Python.
 [project]
 name = "dotfiles"
 version = "0.1.0"
@@ -15,7 +16,7 @@ markers = [
 ]
 
 [tool.coverage.run]
-source = ["claude/hooks", "tests"]
+source = ["claude/hooks", "claude/skills", "tests"]
 branch = true
 omit = [".venv/*"]
 
