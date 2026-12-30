@@ -1,4 +1,3 @@
-import contextlib
 import io
 import json
 import os
@@ -69,13 +68,6 @@ class TestMainRecord:
         names = {marker.name for marker in marker_folder.iterdir()}
         assert names == {"s1.a1.finished", "s1.a1.2.finished"}
 
-    def test_leaves_marker_when_old_markers_cannot_be_deleted(self, record, marker_folder, mocker):
-        """Without its marker, the main reviewer would wait for this one until the time runs out."""
-        mocker.patch.object(type(marker_folder), "iterdir", side_effect=OSError)
-        with contextlib.suppress(OSError):
-            record("a1")
-        assert (marker_folder / "s1.a1.finished").exists()
-
     def test_prints_nothing(self, record, capsys):
         record("a1")
         assert capsys.readouterr().out == ""
@@ -94,54 +86,6 @@ class TestMainRecord:
         record("a1")
         names = {marker.name for marker in marker_folder.iterdir()}
         assert names == {"s1.a1.finished", "s1.a2.timed_out", "s2.a1.timed_out"}
-
-    @pytest.mark.parametrize(
-        ("name", "age", "kept"),
-        [
-            ("old.finished", 86_399, True),
-            ("old.finished", 86_400, True),
-            ("old.finished", 86_401, False),
-            ("old.timed_out", 86_400, True),
-            ("old.timed_out", 86_401, False),
-        ],
-        ids=[
-            "just_under_a_day",
-            "exactly_a_day",
-            "just_over_a_day",
-            "timed_out_exactly_a_day",
-            "timed_out_just_over_a_day",
-        ],
-    )
-    def test_deletes_only_markers_older_than_a_day(
-        self, record, add_marker, marker_folder, name, age, kept
-    ):
-        add_marker(name, age)
-        record("a1")
-        assert (marker_folder / name).exists() is kept
-
-    def test_deletes_every_old_marker(self, record, add_marker, marker_folder):
-        for number in range(10):
-            add_marker(f"old{number}.finished", 100_000)
-            add_marker(f"recent{number}.finished", 0)
-            add_marker(f"timed_out{number}.timed_out", 100_000)
-        record("a1")
-        assert len(list(marker_folder.iterdir())) == 11
-
-    @pytest.mark.parametrize("method", ["stat", "unlink"])
-    @pytest.mark.parametrize(
-        "error", [FileNotFoundError, PermissionError], ids=["already_deleted", "being_deleted"]
-    )
-    def test_deletes_every_other_old_marker_when_one_raises_an_error(
-        self, record, add_marker, marker_folder, mocker, method, error
-    ):
-        """Two reviewers that stop at the same moment both try to delete the same markers."""
-        add_marker("old1.finished", 100_000)
-        add_marker("old2.finished", 100_000)
-        old = [marker_folder / "old1.finished", marker_folder / "old2.finished"]
-        busy = mocker.Mock(**{"stat.return_value.st_mtime": 0, f"{method}.side_effect": error})
-        mocker.patch.object(type(marker_folder), "iterdir", return_value=[old[0], busy, old[1]])
-        record("a1")
-        assert [marker.exists() for marker in old] == [False, False]
 
 
 class TestMainWaitForNobody:

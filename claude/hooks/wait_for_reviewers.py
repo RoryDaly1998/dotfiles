@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import Any
 
 MARKER_FOLDER = Path(tempfile.gettempdir()) / "claude_reviewer_markers"
-MARKER_LIFETIME_SECONDS = 24 * 60 * 60
 POLL_SECONDS = 1
 
 FINISHED = (
@@ -41,27 +40,12 @@ def main() -> None:
     if sys.argv[1] == "record":
         _marker(session_id, event["agent_id"], "finished").touch()
         _marker(session_id, event["agent_id"], "timed_out").unlink(missing_ok=True)
-        _delete_old_markers()
         return
 
     message = _wait_for_reviewer(session_id, _running_reviewers(event), float(sys.argv[2]))
 
     if message:
         print(json.dumps({"decision": "block", "reason": message}))
-
-
-def _delete_old_markers() -> None:
-    """Delete markers left by earlier reviews.
-
-    Another reviewer that stops at the same moment may be deleting the same marker. Windows can
-    report that as a permission error.
-    """
-    oldest = time.time() - MARKER_LIFETIME_SECONDS
-
-    for marker in MARKER_FOLDER.iterdir():
-        with contextlib.suppress(FileNotFoundError, PermissionError):
-            if marker.stat().st_mtime < oldest:
-                marker.unlink()
 
 
 def _marker(session_id: str, agent_id: str, state: str) -> Path:

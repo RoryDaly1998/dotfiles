@@ -6,7 +6,6 @@ import pytest
 
 from claude.hooks import wait_for_reviewers
 from tests.helpers import SHELL_TASK, START, FakeClock, build_reviewer_task
-from tests.unit.claude.hooks.helpers import build_marker
 
 pytestmark = pytest.mark.unit
 
@@ -32,17 +31,12 @@ class TestMain:
         return mocker.patch.object(wait_for_reviewers, "json")
 
     @pytest.fixture
-    def calls(self, delete_old_markers, get_marker, marker_folder, wait):
+    def calls(self, get_marker, marker_folder, wait):
         calls = Mock()
         get_marker.side_effect = lambda *key: getattr(calls, "_".join(key))
         calls.attach_mock(marker_folder.mkdir, "mkdir")
-        calls.attach_mock(delete_old_markers, "delete_old_markers")
         calls.attach_mock(wait, "wait")
         return calls
-
-    @pytest.fixture
-    def delete_old_markers(self, mocker):
-        return mocker.patch.object(wait_for_reviewers, "_delete_old_markers")
 
     @pytest.fixture
     def running_reviewers(self, mocker):
@@ -53,7 +47,7 @@ class TestMain:
         return mocker.patch.object(wait_for_reviewers, "_wait_for_reviewer", return_value=None)
 
     @pytest.fixture
-    def record_mode(self, delete_old_markers, get_marker, json, mocker):
+    def record_mode(self, get_marker, json, mocker):
         json.load.return_value = {"session_id": "s1", "agent_id": "a1"}
         mocker.patch.object(wait_for_reviewers, "sys", argv=["hook", "record"])
 
@@ -74,14 +68,12 @@ class TestMain:
             wait_for_reviewers.main()
 
     @pytest.mark.usefixtures("record_mode")
-    def test_calls_mkdir_touch_unlink_and_delete_old_markers_in_order_when_recording(self, calls):
-        """A failure while deleting must not lose the marker the main reviewer is waiting for."""
+    def test_calls_mkdir_then_touch_then_unlink_when_recording(self, calls):
         wait_for_reviewers.main()
         assert calls.mock_calls == [
             call.mkdir(exist_ok=True),
             call.s1_a1_finished.touch(),
             call.s1_a1_timed_out.unlink(missing_ok=True),
-            call.delete_old_markers(),
         ]
 
     @pytest.mark.usefixtures("wait_mode")
@@ -142,52 +134,6 @@ class TestMain:
         request.getfixturevalue(mode)
         wait_for_reviewers.main()
         assert capsys.readouterr().out == ""
-
-
-class TestDeleteOldMarkers:
-    @pytest.mark.parametrize(
-        ("ages", "deleted"),
-        [
-            ([], []),
-            ([86_399], [False]),
-            ([86_400], [False]),
-            ([86_401], [True]),
-            ([86_401, 0, 200_000], [True, False, True]),
-        ],
-        ids=["no_markers", "just_under_a_day", "exactly_a_day", "just_over_a_day", "several"],
-    )
-    @pytest.mark.usefixtures("clock")
-    def test_unlinks_only_markers_older_than_a_day(self, marker_folder, ages, deleted):
-        markers = [build_marker(START - age) for age in ages]
-        marker_folder.iterdir.return_value = markers
-        wait_for_reviewers._delete_old_markers()
-        assert [marker.unlink.called for marker in markers] == deleted
-
-    @pytest.mark.usefixtures("clock")
-    def test_propagates_error_from_iterdir(self, marker_folder):
-        marker_folder.iterdir.side_effect = PermissionError("folder not readable")
-        with pytest.raises(PermissionError, match="folder not readable"):
-            wait_for_reviewers._delete_old_markers()
-
-    @pytest.mark.parametrize("method", ["stat", "unlink"])
-    @pytest.mark.usefixtures("clock")
-    def test_propagates_error_unrelated_to_another_deletion(self, marker_folder, method):
-        marker = build_marker(0)
-        getattr(marker, method).side_effect = OSError("disk error")
-        marker_folder.iterdir.return_value = [marker]
-        with pytest.raises(OSError, match="disk error"):
-            wait_for_reviewers._delete_old_markers()
-
-    @pytest.mark.parametrize("error", [FileNotFoundError, PermissionError])
-    @pytest.mark.parametrize("method", ["stat", "unlink"])
-    @pytest.mark.usefixtures("clock")
-    def test_unlinks_next_marker_when_one_is_being_deleted(self, marker_folder, method, error):
-        """Windows reports a file that another process is deleting as a permission error."""
-        gone, old = build_marker(0), build_marker(0)
-        getattr(gone, method).side_effect = error
-        marker_folder.iterdir.return_value = [gone, old]
-        wait_for_reviewers._delete_old_markers()
-        old.unlink.assert_called_once_with()
 
 
 class TestMarker:

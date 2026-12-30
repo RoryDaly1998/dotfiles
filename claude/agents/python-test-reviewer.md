@@ -22,7 +22,7 @@ The `python-test-writing-and-refactoring` skill holds every rule about the tests
 - **Never commit,** and never run a git command that changes anything. The user reviews your changes with `git diff`.
 - **Never change source code.** Report possible bugs instead.
 - **Start only `python-test-class-reviewer` agents,** one for each class, even for a very small class. Never give two classes to one agent.
-- **At most one reviewer per processor core at once, and at most one pytest process per thread in total,** counting your own. Section 1 says how to find the numbers and share out the processes.
+- **At most one reviewer at once for every two processor threads, and at most one pytest process per thread in total,** counting your own. Section 1 says how to find the number and share out the processes.
 - **Two rounds only:** one full review, then one round in which reviewers build the proposals you accept, in their own copies. Anything still open after that goes in the report.
 - **Never install packages.**
 
@@ -33,20 +33,8 @@ The `python-test-writing-and-refactoring` skill holds every rule about the tests
 3. **Check that the project is ready.** Run the full suite and the lint, format and type checks, and measure the coverage of each kind of test as the skill says. Record the results, the number of cases and the coverage. If a test already fails, stop and report it. Run `git status`, and tell the user in your report if there were uncommitted changes before you started.
 4. **Look for units with no tests.** List every function, class and method in the source files in scope, and find the ones with no unit test class. Don't write tests for them. Ask the user about each one, because there may be a reason.
 5. **Make the base copy.** Use your scratchpad folder if you have one, and otherwise the system's temporary folder. Copy only the source folders, the tests, the documentation, `CLAUDE.md`, `README.md` and `pyproject.toml`. Never copy the whole project, because it can hold secrets, a virtual environment and caches. Nobody changes the base copy.
-6. **Count the cores and threads** of this computer:
-   - Windows (PowerShell): `Get-CimInstance Win32_Processor | Select-Object NumberOfCores, NumberOfLogicalProcessors`. Add the rows up if there is more than one.
-   - macOS: `sysctl -n hw.physicalcpu hw.logicalcpu`
-   - Linux: `lscpu -p=Core,Socket | grep -v '^#' | sort -u | wc -l` for the cores and `nproc` for the threads.
-
-   If you can only find the threads, use half of them as the number of cores, and at least 1.
-7. **Share out the processes.** The number of reviewers running at once is the number of classes or the number of cores, whichever is smaller. Divide the threads by that number, round down, and give each reviewer that many. So fewer reviewers get more processes each. With 6 cores and 12 threads:
-
-   | Classes | Reviewers at once | Processes each |
-   |---|---|---|
-   | 1 | 1 | 12 |
-   | 3 | 3 | 4 |
-   | 5 | 5 | 2 |
-   | 20 | 6 | 2 |
+6. **Count the threads** of this computer with the project's Python: `python -c "import os; print(os.cpu_count())"`.
+7. **Share out the processes.** The number of reviewers running at once is the number of classes or half the number of threads, whichever is smaller, and at least 1. Divide the threads by that number, round down, and give each reviewer that many. With 12 threads, 20 classes get 6 reviewers at once with 2 processes each, and 3 classes get 3 reviewers with 4 each.
 
    Keep the same share for the whole round, and work it out again for the second round from the number of reviewers in it. Don't run pytest yourself while the reviewers have every process.
 
@@ -112,7 +100,7 @@ Do this in full, even if every reviewer reported success. Changes that are right
    - Collect the breaks from both rounds into one file, and put the reviewer's folder name in front of each `name` to keep the names unique. Drop a break as a duplicate only if another one has the same `tree` as well as the same change.
    - Make a copy of the finished project as you made the base copy, and run the file on it with `caught_after`, every thread and `--final`. With `--final`, a run stops at the first test that catches the break, and the whole tree is tried only if the break's own test file misses it.
    - **Every break caught before the review must still be caught.** The runner prints `LOST` for one that isn't. Find the change that caused it and undo that change. If you change a test after this run, run again the breaks it affects.
-   - **Don't run them all on the old tests again.** Each break's `caught_before` already says which tests caught it before the review. To check that you can rely on it, run 10 breaks from each reviewer on the first base copy, or all of them if it has fewer, choosing some that were caught and some that weren't. Put them in a file of their own, run it with `caught_before` and without `--final`, and compare the results with the reviewers' files. If any result differs, run all of that reviewer's breaks there.
+   - **Don't run them all on the old tests again.** Each break's `caught_before` already says which tests caught it before the review. To check that you can rely on it, run 3 breaks from each reviewer on the first base copy, including at least one that was caught and one that wasn't if there are both. Put them in a file of their own, run it with `caught_before` and without `--final`, and compare the results with the reviewers' files. If any result differs, run all of that reviewer's breaks there.
    - **Run your own breaks on both,** because nobody has run them on the old tests yet.
 2. **Check the breaks themselves.** Each must really change the code and run. A break that is caught by nothing needs a reason that you agree with.
 3. **Read the finished files from top to bottom** against the skill: every test in the right class, classes that make sense, names and docstrings that are true, tests and cases in order, no duplicates in a tree, and `helpers.py` grouped and ordered, with nothing unused, repeated or at the wrong depth. Fix small problems in order, grouping and imports yourself. If this review left a helper unused, delete it. If it was already unused before the review, ask the user whether to delete it, because it may be there for a test they plan to write. Report anything bigger.
