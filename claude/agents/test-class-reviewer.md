@@ -53,7 +53,7 @@ Give every run a time limit. Never run more pytest processes at once than you we
 Never write your own script to run breaks. Use the break runner, which works on `breaks.json` (see "Saving breaks") and fills in `caught_before` or `caught_after`:
 
 ```
-uv run --no-sync --project "<project>" python -B "$HOME/.claude/skills/python-test-writing-and-refactoring/run_breaks.py" <breaks.json> <folder> <caught_before or caught_after> <processes> [names of breaks]
+uv run --no-sync --project "<project>" python -B "$HOME/.claude/scripts/run_breaks.py" <breaks.json> <folder> <caught_before or caught_after> <processes> [names of breaks]
 ```
 
 - **Folder:** the base copy for `caught_before`, and your `copy` for `caught_after`. The runner works in temporary copies of it and never changes it.

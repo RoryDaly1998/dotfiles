@@ -1,6 +1,5 @@
 import argparse
 import contextlib
-import importlib
 import json
 import os
 import queue
@@ -11,21 +10,14 @@ from unittest.mock import Mock, call
 
 import pytest
 
-helpers = importlib.import_module(
-    "tests.unit.claude.skills.python-test-writing-and-refactoring.helpers"
-)
-build_break = helpers.build_break
+from claude.scripts import run_breaks
+from tests.unit.claude.scripts.helpers import build_break
 
 pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
-def run_breaks():
-    return importlib.import_module("claude.skills.python-test-writing-and-refactoring.run_breaks")
-
-
-@pytest.fixture
-def stop_processes(run_breaks, mocker):
+def stop_processes(mocker):
     return mocker.patch.object(run_breaks, "_stop_processes")
 
 
@@ -44,7 +36,7 @@ def workers(worker):
 
 class TestMain:
     @pytest.fixture
-    def arguments(self, run_breaks, mocker, tmp_path):
+    def arguments(self, mocker, tmp_path):
         arguments = argparse.Namespace(
             breaks=tmp_path / "breaks.json",
             folder=Path("project"),
@@ -59,31 +51,31 @@ class TestMain:
         return arguments
 
     @pytest.fixture(autouse=True)
-    def check_setup(self, run_breaks, mocker):
+    def check_setup(self, mocker):
         return mocker.patch.object(run_breaks, "_check_setup")
 
     @pytest.fixture(autouse=True)
-    def find_problems(self, run_breaks, mocker):
+    def find_problems(self, mocker):
         return mocker.patch.object(run_breaks, "_find_problems", return_value=[])
 
     @pytest.fixture(autouse=True)
-    def make_workers(self, run_breaks, mocker):
+    def make_workers(self, mocker):
         return mocker.patch.object(run_breaks, "_make_workers")
 
     @pytest.fixture(autouse=True)
-    def mkdtemp(self, run_breaks, mocker):
+    def mkdtemp(self, mocker):
         return mocker.patch.object(run_breaks, "tempfile").mkdtemp
 
     @pytest.fixture(autouse=True)
-    def print_results(self, run_breaks, mocker):
+    def print_results(self, mocker):
         return mocker.patch.object(run_breaks, "_print_results")
 
     @pytest.fixture(autouse=True)
-    def rmtree(self, run_breaks, mocker):
+    def rmtree(self, mocker):
         return mocker.patch.object(run_breaks, "shutil").rmtree
 
     @pytest.fixture(autouse=True)
-    def run_break(self, run_breaks, mocker):
+    def run_break(self, mocker):
         return mocker.patch.object(
             run_breaks, "_run_break", side_effect=lambda item, **_: [f"catches_{item['name']}"]
         )
@@ -98,7 +90,7 @@ class TestMain:
         ids=["no_names", "one_name"],
     )
     def test_calls_find_problems_with_every_break_and_the_chosen_ones(
-        self, run_breaks, arguments, find_problems, names, chosen
+        self, arguments, find_problems, names, chosen
     ):
         arguments.names = names
         run_breaks.main()
@@ -108,35 +100,31 @@ class TestMain:
             chosen,
         )
 
-    def test_calls_find_problems_with_names_and_folder(self, run_breaks, arguments, find_problems):
+    def test_calls_find_problems_with_names_and_folder(self, arguments, find_problems):
         arguments.names = ["second"]
         run_breaks.main()
         assert find_problems.call_args.args[2:] == (["second"], Path("project"))
 
-    def test_exits_with_every_problem(self, run_breaks, arguments, find_problems):
+    def test_exits_with_every_problem(self, arguments, find_problems):
         find_problems.return_value = ["problem 1", "problem 2"]
         with pytest.raises(SystemExit, match="Nothing was run(.|\n)*problem 1\nproblem 2"):
             run_breaks.main()
 
     @pytest.mark.usefixtures("arguments")
-    def test_does_not_call_mkdtemp_when_there_are_problems(
-        self, run_breaks, find_problems, mkdtemp
-    ):
+    def test_does_not_call_mkdtemp_when_there_are_problems(self, find_problems, mkdtemp):
         find_problems.return_value = ["problem"]
         with contextlib.suppress(SystemExit):
             run_breaks.main()
         mkdtemp.assert_not_called()
 
     @pytest.mark.usefixtures("arguments")
-    def test_calls_make_workers_with_temp_folder_project_and_processes(
-        self, run_breaks, make_workers
-    ):
+    def test_calls_make_workers_with_temp_folder_project_and_processes(self, make_workers):
         run_breaks.main()
         make_workers.assert_called_once_with(Path("run_breaks_1"), Path("project"), 2)
 
     @pytest.mark.parametrize("final", [False, True], ids=["normal", "final"])
     def test_calls_check_setup_with_chosen_breaks_workers_and_final(
-        self, run_breaks, arguments, check_setup, make_workers, final
+        self, arguments, check_setup, make_workers, final
     ):
         arguments.names, arguments.final = ["first"], final
         names = []
@@ -148,7 +136,7 @@ class TestMain:
 
     @pytest.mark.parametrize("final", [False, True], ids=["normal", "final"])
     def test_calls_run_break_with_workers_limit_and_final(
-        self, run_breaks, arguments, check_setup, make_workers, run_break, final
+        self, arguments, check_setup, make_workers, run_break, final
     ):
         arguments.final = final
         run_breaks.main()
@@ -159,7 +147,7 @@ class TestMain:
         }
 
     @pytest.mark.parametrize("field", ["caught_before", "caught_after"])
-    def test_saves_results_only_in_the_field_of_chosen_breaks(self, run_breaks, arguments, field):
+    def test_saves_results_only_in_the_field_of_chosen_breaks(self, arguments, field):
         arguments.names, arguments.field = ["second"], field
         run_breaks.main()
         assert json.loads(arguments.breaks.read_text(encoding="utf-8")) == [
@@ -167,13 +155,11 @@ class TestMain:
             build_break("second", new="é") | {field: ["catches_second"]},
         ]
 
-    def test_saves_text_without_escaping_it(self, run_breaks, arguments):
+    def test_saves_text_without_escaping_it(self, arguments):
         run_breaks.main()
         assert '"new": "é"' in arguments.breaks.read_text(encoding="utf-8")
 
-    def test_saves_earlier_results_when_a_later_break_raises_an_error(
-        self, run_breaks, arguments, run_break
-    ):
+    def test_saves_earlier_results_when_a_later_break_raises_an_error(self, arguments, run_break):
         run_break.side_effect = [["test"], OSError]
         with contextlib.suppress(OSError):
             run_breaks.main()
@@ -184,7 +170,7 @@ class TestMain:
     @pytest.mark.parametrize("error", [None, OSError], ids=["success", "error"])
     @pytest.mark.usefixtures("arguments")
     def test_calls_stop_processes_then_rmtree_whether_or_not_it_fails(
-        self, run_breaks, check_setup, rmtree, stop_processes, error
+        self, check_setup, rmtree, stop_processes, error
     ):
         """A process that is still running can stop its folder from being deleted."""
         calls = Mock()
@@ -198,9 +184,7 @@ class TestMain:
             call.rmtree(Path("run_breaks_1"), ignore_errors=True),
         ]
 
-    def test_calls_print_results_with_chosen_breaks_and_field(
-        self, run_breaks, arguments, print_results
-    ):
+    def test_calls_print_results_with_chosen_breaks_and_field(self, arguments, print_results):
         arguments.names = ["first"]
         run_breaks.main()
         print_results.assert_called_once_with(
@@ -209,24 +193,24 @@ class TestMain:
 
 
 class TestBreakText:
-    def test_returns_text_of_file_with_old_replaced_by_new(self, run_breaks, tmp_path):
+    def test_returns_text_of_file_with_old_replaced_by_new(self, tmp_path):
         (tmp_path / "source.py").write_text("é = 1\n", encoding="utf-8")
         assert run_breaks._break_text(build_break(), tmp_path) == "é = 2\n"
 
 
 class TestCheckSetup:
     @pytest.fixture(autouse=True)
-    def clock(self, run_breaks, mocker):
+    def clock(self, mocker):
         clock = mocker.patch.object(run_breaks, "time")
         clock.monotonic.return_value = 0
         return clock
 
     @pytest.fixture(autouse=True)
-    def run_break(self, run_breaks, mocker):
+    def run_break(self, mocker):
         return mocker.patch.object(run_breaks, "_run_break", return_value=["test"])
 
     @pytest.fixture(autouse=True)
-    def run_tests(self, run_breaks, mocker):
+    def run_tests(self, mocker):
         return mocker.patch.object(run_breaks, "_run_tests", return_value=[])
 
     @pytest.fixture(autouse=True)
@@ -241,14 +225,12 @@ class TestCheckSetup:
         ],
         ids=["normal", "final"],
     )
-    def test_calls_run_tests_once_for_each_path(
-        self, run_breaks, run_tests, worker, workers, final, paths
-    ):
+    def test_calls_run_tests_once_for_each_path(self, run_tests, worker, workers, final, paths):
         breaks = [build_break(test_file=f"tests/unit/test_{letter}.py") for letter in "bab"]
         run_breaks._check_setup(breaks, workers, final)
         assert run_tests.call_args_list == [call(worker, path, 600, final) for path in paths]
 
-    def test_exits_when_tests_fail_without_a_break(self, run_breaks, run_tests, workers):
+    def test_exits_when_tests_fail_without_a_break(self, run_tests, workers):
         run_tests.return_value = ["test_a", "test_b"]
         with pytest.raises(SystemExit, match="already fails without a break: test_a, test_b"):
             run_breaks._check_setup([build_break()], workers, False)
@@ -263,16 +245,12 @@ class TestCheckSetup:
             "slowest_run_last",
         ],
     )
-    def test_returns_ten_times_the_slowest_run_but_at_least_30(
-        self, run_breaks, clock, workers, times, limit
-    ):
+    def test_returns_ten_times_the_slowest_run_but_at_least_30(self, clock, workers, times, limit):
         clock.monotonic.side_effect = times
         breaks = [build_break(test_file="tests/a.py"), build_break(test_file="tests/b.py")]
         assert run_breaks._check_setup(breaks, workers, False) == limit
 
-    def test_calls_run_break_once_for_each_python_file_that_cannot_load(
-        self, run_breaks, run_break, workers
-    ):
+    def test_calls_run_break_once_for_each_python_file_that_cannot_load(self, run_break, workers):
         breaks = [build_break(), build_break("second"), build_break(file="settings.json")]
         run_breaks._check_setup(breaks, workers, True)
         run_break.assert_called_once_with(
@@ -287,16 +265,14 @@ class TestCheckSetup:
             final=False,
         )
 
-    def test_puts_worker_back_before_calling_run_break(self, run_breaks, run_break, workers):
+    def test_puts_worker_back_before_calling_run_break(self, run_break, workers):
         """The next run takes a worker from the queue, and would wait for ever if it was empty."""
         sizes = []
         run_break.side_effect = lambda *_, **__: sizes.append(workers.qsize()) or ["test"]
         run_breaks._check_setup([build_break()], workers, False)
         assert sizes == [1]
 
-    def test_exits_when_tests_pass_with_a_file_that_cannot_load(
-        self, run_breaks, run_break, workers
-    ):
+    def test_exits_when_tests_pass_with_a_file_that_cannot_load(self, run_break, workers):
         run_break.return_value = []
         with pytest.raises(SystemExit, match="still passes when source.py can't load"):
             run_breaks._check_setup([build_break()], workers, False)
@@ -328,7 +304,7 @@ class TestFindProblem:
             "same_text_in_other_file",
         ],
     )
-    def test_returns_what_is_wrong(self, run_breaks, tmp_path, file, text, old, new, expected):
+    def test_returns_what_is_wrong(self, tmp_path, file, text, old, new, expected):
         (tmp_path / file).write_text(text, encoding="utf-8")
         item = build_break(file=file, old=old, new=new)
         assert expected in str(run_breaks._find_problem(item, tmp_path))
@@ -338,14 +314,14 @@ class TestFindProblem:
         [("source.py", "a = 1"), ("settings.json", '{"é": 1}'), ("notes.txt", "a (1")],
         ids=["python", "json", "other"],
     )
-    def test_returns_none_when_break_changes_the_file(self, run_breaks, tmp_path, file, text):
+    def test_returns_none_when_break_changes_the_file(self, tmp_path, file, text):
         (tmp_path / file).write_text(text, encoding="utf-8")
         assert run_breaks._find_problem(build_break(file=file), tmp_path) is None
 
 
 class TestFindProblems:
     @pytest.fixture(autouse=True)
-    def find_problem(self, run_breaks, mocker):
+    def find_problem(self, mocker):
         return mocker.patch.object(run_breaks, "_find_problem", return_value=None)
 
     @pytest.mark.parametrize(
@@ -358,16 +334,16 @@ class TestFindProblems:
         ],
         ids=["no_names", "known_name", "unknown_names", "repeated_names"],
     )
-    def test_returns_unknown_and_repeated_names(self, run_breaks, known, names, expected):
+    def test_returns_unknown_and_repeated_names(self, known, names, expected):
         breaks = [build_break(name) for name in known]
         assert run_breaks._find_problems(breaks, [], names, Path("project")) == expected
 
-    def test_calls_find_problem_only_with_chosen_breaks(self, run_breaks, find_problem):
+    def test_calls_find_problem_only_with_chosen_breaks(self, find_problem):
         first, second = build_break("first"), build_break("second")
         run_breaks._find_problems([first, second], [second], [], Path("project"))
         find_problem.assert_called_once_with(second, Path("project"))
 
-    def test_returns_name_and_problem_only_of_breaks_with_one(self, run_breaks, find_problem):
+    def test_returns_name_and_problem_only_of_breaks_with_one(self, find_problem):
         find_problem.side_effect = [None, "is wrong"]
         breaks = [build_break("first"), build_break("second")]
         result = run_breaks._find_problems(breaks, breaks, [], Path("project"))
@@ -382,12 +358,12 @@ class TestMakeWorkers:
         return tmp_path / "project"
 
     @pytest.mark.parametrize("processes", [1, 3], ids=["one", "several"])
-    def test_returns_a_folder_for_each_process(self, run_breaks, tmp_path, folder, processes):
+    def test_returns_a_folder_for_each_process(self, tmp_path, folder, processes):
         workers = run_breaks._make_workers(tmp_path / "root", folder, processes)
         found = [workers.get_nowait() for _ in range(workers.qsize())]
         assert found == [tmp_path / "root" / str(number) for number in range(processes)]
 
-    def test_copies_everything_except_python_caches(self, run_breaks, tmp_path, folder):
+    def test_copies_everything_except_python_caches(self, tmp_path, folder):
         run_breaks._make_workers(tmp_path / "root", folder, 1)
         copied = [path.name for path in (tmp_path / "root" / "0" / "copy" / "tests").iterdir()]
         assert copied == ["test_source.py"]
@@ -405,9 +381,7 @@ class TestParse:
         ],
         ids=["python_layout", "python_value", "json_layout", "json_value", "other_layout"],
     )
-    def test_returns_equal_results_only_for_the_same_meaning(
-        self, run_breaks, file, first, second, expected
-    ):
+    def test_returns_equal_results_only_for_the_same_meaning(self, file, first, second, expected):
         assert (run_breaks._parse(file, first) == run_breaks._parse(file, second)) is expected
 
 
@@ -417,7 +391,7 @@ class TestParseArguments:
         [([], [], False), (["a", "b"], ["a", "b"], False), (["--final"], [], True)],
         ids=["no_options", "names", "final"],
     )
-    def test_returns_every_argument(self, run_breaks, mocker, extra, names, final):
+    def test_returns_every_argument(self, mocker, extra, names, final):
         command = ["run_breaks.py", "breaks.json", "project", "caught_before", "2", *extra]
         mocker.patch.object(sys, "argv", command)
         assert vars(run_breaks._parse_arguments()) == {
@@ -429,7 +403,7 @@ class TestParseArguments:
             "final": final,
         }
 
-    def test_exits_when_field_is_unknown(self, run_breaks, mocker, capsys):
+    def test_exits_when_field_is_unknown(self, mocker, capsys):
         """A misspelt field would save the results where nothing reads them."""
         mocker.patch.object(sys, "argv", ["run_breaks.py", "breaks.json", "project", "caught", "2"])
         with contextlib.suppress(SystemExit):
@@ -461,9 +435,7 @@ class TestPrintResults:
         ],
         ids=["no_breaks", "before", "after"],
     )
-    def test_prints_each_uncaught_break_and_the_total(
-        self, run_breaks, capsys, field, breaks, expected
-    ):
+    def test_prints_each_uncaught_break_and_the_total(self, capsys, field, breaks, expected):
         items = [build_break(f"break{number}") | item for number, item in enumerate(breaks)]
         run_breaks._print_results(items, field)
         assert capsys.readouterr().out == expected
@@ -471,7 +443,7 @@ class TestPrintResults:
 
 class TestRunBreak:
     @pytest.fixture(autouse=True)
-    def run_tests(self, run_breaks, mocker):
+    def run_tests(self, mocker):
         return mocker.patch.object(run_breaks, "_run_tests", return_value=["test"])
 
     @pytest.fixture(autouse=True)
@@ -480,9 +452,7 @@ class TestRunBreak:
         source.write_bytes("é = 1\r\n".encode())
         return source
 
-    def test_calls_run_tests_with_the_break_in_the_file(
-        self, run_breaks, run_tests, source, workers
-    ):
+    def test_calls_run_tests_with_the_break_in_the_file(self, run_tests, source, workers):
         seen = []
         run_tests.side_effect = lambda *_: seen.append(source.read_bytes()) or ["a"]
         run_breaks._run_break(build_break(), workers, 30, False)
@@ -490,7 +460,7 @@ class TestRunBreak:
 
     @pytest.mark.parametrize("final", [False, True], ids=["normal", "final"])
     def test_calls_run_tests_with_worker_path_limit_and_final(
-        self, run_breaks, run_tests, worker, workers, final
+        self, run_tests, worker, workers, final
     ):
         run_breaks._run_break(build_break(), workers, 30, final)
         run_tests.assert_called_once_with(worker, "tests/unit/test_source.py", 30, final)
@@ -515,14 +485,14 @@ class TestRunBreak:
         ],
     )
     def test_returns_failed_tests_only_when_every_run_catches_the_break(
-        self, run_breaks, run_tests, workers, results, runs, final, expected
+        self, run_tests, workers, results, runs, final, expected
     ):
         run_tests.side_effect = results
         assert run_breaks._run_break(build_break(runs=runs), workers, 30, final) == expected
 
     @pytest.mark.parametrize("error", [None, OSError], ids=["success", "error"])
     def test_restores_file_and_puts_worker_back_whether_or_not_it_fails(
-        self, run_breaks, run_tests, source, workers, error
+        self, run_tests, source, workers, error
     ):
         run_tests.side_effect = error
         with contextlib.suppress(OSError):
@@ -532,7 +502,7 @@ class TestRunBreak:
 
 class TestRunTests:
     @pytest.fixture(autouse=True)
-    def run(self, run_breaks, mocker):
+    def run(self, mocker):
         fake = Mock(TimeoutExpired=subprocess.TimeoutExpired)
         fake.run.return_value.returncode = 0
         return mocker.patch.object(run_breaks, "subprocess", fake).run
@@ -540,19 +510,19 @@ class TestRunTests:
     @pytest.mark.parametrize(
         ("stop_at_first", "options"), [(False, []), (True, ["-x"])], ids=["every_test", "first"]
     )
-    def test_calls_run_with_pytest_command(self, run_breaks, run, worker, stop_at_first, options):
+    def test_calls_run_with_pytest_command(self, run, worker, stop_at_first, options):
         run_breaks._run_tests(worker, "tests/unit", 30, stop_at_first)
         command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--tb=no", "-rfE"]
         command += ["--basetemp", str(worker / "temp"), *options, "tests/unit"]
         assert run.call_args.args == (command,)
 
-    def test_calls_run_in_copy_with_time_limit(self, run_breaks, run, worker):
+    def test_calls_run_in_copy_with_time_limit(self, run, worker):
         run_breaks._run_tests(worker, "tests/unit", 30, False)
         used = run.call_args.kwargs
         assert (used["cwd"], used["timeout"]) == (worker / "copy", 30)
 
     def test_calls_run_with_users_environment_without_their_pytest_options(
-        self, run_breaks, run, worker, mocker
+        self, run, worker, mocker
     ):
         mocker.patch.dict(os.environ, {"PYTEST_ADDOPTS": "-q", "OTHER": "kept"}, clear=True)
         run_breaks._run_tests(worker, "tests/unit", 30, False)
@@ -563,7 +533,7 @@ class TestRunTests:
         }
 
     def test_calls_stop_processes_with_worker_folder_when_time_runs_out(
-        self, run_breaks, run, stop_processes, worker
+        self, run, stop_processes, worker
     ):
         """The text ends in a separator, so that worker 1 doesn't also match worker 10."""
         run.side_effect = subprocess.TimeoutExpired("pytest", 30)
@@ -571,7 +541,7 @@ class TestRunTests:
         stop_processes.assert_called_once_with(f"{worker.parent.name}{os.sep}0{os.sep}")
 
     @pytest.mark.usefixtures("stop_processes")
-    def test_returns_time_limit_when_time_runs_out(self, run_breaks, run, worker):
+    def test_returns_time_limit_when_time_runs_out(self, run, worker):
         run.side_effect = subprocess.TimeoutExpired("pytest", 30)
         assert run_breaks._run_tests(worker, "tests/unit", 30, False) == ["time limit"]
 
@@ -598,9 +568,7 @@ class TestRunTests:
             "crash_without_summary",
         ],
     )
-    def test_returns_ids_of_failed_tests_or_exit_code(
-        self, run_breaks, run, worker, code, output, expected
-    ):
+    def test_returns_ids_of_failed_tests_or_exit_code(self, run, worker, code, output, expected):
         def write_output(*_, stdout, **__):
             stdout.write(output)
             return Mock(returncode=code)
@@ -608,7 +576,7 @@ class TestRunTests:
         run.side_effect = write_output
         assert run_breaks._run_tests(worker, "tests/unit", 30, False) == expected
 
-    def test_returns_ids_when_output_is_not_valid_utf_8(self, run_breaks, run, worker):
+    def test_returns_ids_when_output_is_not_valid_utf_8(self, run, worker):
         def write_output(*_, stdout, **__):
             stdout.buffer.write(b"\xff\nFAILED tests/a.py::test_a\n")
             return Mock(returncode=1)
@@ -620,11 +588,11 @@ class TestRunTests:
 
 class TestStopProcesses:
     @pytest.fixture(autouse=True)
-    def run(self, run_breaks, mocker):
+    def run(self, mocker):
         return mocker.patch.object(run_breaks, "subprocess").run
 
     @pytest.mark.parametrize("platform", ["linux", "darwin"])
-    def test_calls_run_with_pkill_outside_windows(self, run_breaks, run, mocker, platform):
+    def test_calls_run_with_pkill_outside_windows(self, run, mocker, platform):
         mocker.patch.object(run_breaks, "sys", platform=platform)
         run_breaks._stop_processes("run_breaks_1")
         run.assert_called_once_with(["pkill", "-KILL", "-f", "run_breaks_1"], capture_output=True)
@@ -634,7 +602,7 @@ class TestStopProcesses:
         ["$_.ProcessId -ne $PID", ".Contains('run_breaks_1')", "Stop-Process -Id $_.ProcessId"],
         ids=["not_itself", "only_matching", "stops"],
     )
-    def test_calls_run_with_powershell_script_on_windows(self, run_breaks, run, mocker, part):
+    def test_calls_run_with_powershell_script_on_windows(self, run, mocker, part):
         mocker.patch.object(run_breaks, "sys", platform="win32")
         run_breaks._stop_processes("run_breaks_1")
         assert part in run.call_args.args[0][-1]
@@ -649,5 +617,5 @@ class TestTestPaths:
         ],
         ids=["normal", "final"],
     )
-    def test_returns_test_file_then_tree_only_for_final_run(self, run_breaks, final, expected):
+    def test_returns_test_file_then_tree_only_for_final_run(self, final, expected):
         assert run_breaks._test_paths(build_break(), final) == expected

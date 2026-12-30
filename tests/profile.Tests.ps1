@@ -153,7 +153,7 @@ dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest
 dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest with coverage, ty and ruff in the current project
-dot-setup-claude       Install Claude Code agents, skills, hooks and settings
+dot-setup-claude       Install Claude Code agents, skills, hooks, scripts and settings
 dot-setup-computer     Install dev apps and set up Claude Code and VS Code
 dot-setup-vscode       Install VS Code extensions and replace VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
@@ -793,6 +793,7 @@ Describe 'dot-setup-claude' {
         @{ Name = 'agents' }
         @{ Name = 'skills' }
         @{ Name = 'hooks' }
+        @{ Name = 'scripts' }
     ) {
         dot-setup-claude 6>$null
         "$HOME\.claude\$Name" | Should -Exist
@@ -802,6 +803,7 @@ Describe 'dot-setup-claude' {
         @{ Name = 'agents' }
         @{ Name = 'skills' }
         @{ Name = 'hooks' }
+        @{ Name = 'scripts' }
     ) {
         dot-setup-claude 6>$null
         Get-UncopiedFile "$repo\claude\$Name" "$HOME\.claude\$Name" | Should -BeNullOrEmpty
@@ -811,6 +813,7 @@ Describe 'dot-setup-claude' {
         @{ Name = 'agents' }
         @{ Name = 'skills' }
         @{ Name = 'hooks' }
+        @{ Name = 'scripts' }
     ) {
         (New-Item -ItemType File "$copy\claude\$Name\marker.md").Attributes = 'Hidden'
         dot-setup-claude 6>$null
@@ -827,6 +830,7 @@ Describe 'dot-setup-claude' {
         @{ File = 'agents\developer.md' }
         @{ File = 'skills\documentation-writing\SKILL.md' }
         @{ File = 'hooks\block-env-files.py' }
+        @{ File = 'scripts\run_breaks.py' }
     ) {
         New-Item -ItemType File -Force "$HOME\.claude\$File" -Value 'old' | Out-Null
         dot-setup-claude 6>$null
@@ -838,6 +842,7 @@ Describe 'dot-setup-claude' {
         @{ File = 'skills\synced\mine\SKILL.md' }
         @{ File = 'skills\documentation-writing\mine.md' }
         @{ File = 'hooks\mine.py' }
+        @{ File = 'scripts\mine.py' }
         @{ File = 'CLAUDE.md' }
     ) {
         New-Item -ItemType File -Force "$HOME\.claude\$File" -Value 'mine' | Out-Null
@@ -856,6 +861,7 @@ Describe 'dot-setup-claude' {
         @{ Name = 'agents' }
         @{ Name = 'skills' }
         @{ Name = 'hooks' }
+        @{ Name = 'scripts' }
     ) {
         Remove-Item "$copy\claude\$Name" -Recurse
         $output = dot-setup-claude 6>&1 2>$null | ForEach-Object { "$_" }
@@ -866,6 +872,7 @@ Describe 'dot-setup-claude' {
         @{ Name = 'agents' }
         @{ Name = 'skills' }
         @{ Name = 'hooks' }
+        @{ Name = 'scripts' }
     ) {
         Remove-Item "$copy\claude\$Name" -Recurse
         Set-ExistingSetting '{"model":"mine"}'
@@ -1121,7 +1128,7 @@ Describe 'dot-setup-claude' {
 
     It 'prints the step messages in order' {
         $output = dot-setup-claude 6>&1 | ForEach-Object { "$_" }
-        ($output -join "`n") | Should -BeExactly ('-> Copying Claude Code agents...', '-> Copying Claude Code skills...', '-> Copying Claude Code hooks...', '-> Merging Claude Code settings...', '-> Turning off CodeGraph telemetry...', '-> Setting up CodeGraph in Claude Code...' -join "`n")
+        ($output -join "`n") | Should -BeExactly ('-> Copying Claude Code agents...', '-> Copying Claude Code skills...', '-> Copying Claude Code hooks...', '-> Copying Claude Code scripts...', '-> Merging Claude Code settings...', '-> Turning off CodeGraph telemetry...', '-> Setting up CodeGraph in Claude Code...' -join "`n")
     }
 }
 

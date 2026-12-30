@@ -26,7 +26,7 @@ dot-new-python <name>  New uv project with the Python template, ruff, ty, pytest
 dot-new-shell <name>   New shell project with git and the shared template files
 dot-publish-repo       Create a GitHub repo named after this folder and push to it (private, or -public with an MIT licence)
 dot-python-check       Run pytest with coverage, ty and ruff in the current project
-dot-setup-claude       Install Claude Code agents, skills, hooks and settings
+dot-setup-claude       Install Claude Code agents, skills, hooks, scripts and settings
 dot-setup-computer     Install dev apps and set up Claude Code and VS Code
 dot-setup-vscode       Install VS Code extensions and replace VS Code settings
 dot-upgrade-apps       Upgrade all installed apps, tools and VS Code extensions
@@ -126,7 +126,7 @@ dot-python-check() {
 dot-setup-claude() {
   local folder merged current='{}' settings="$HOME/.claude/settings.json"
 
-  for folder in agents skills hooks; do
+  for folder in agents skills hooks scripts; do
     echo "-> Copying Claude Code $folder..."
     mkdir -p "$HOME/.claude/$folder"
     cp -R "$HOME/dotfiles/claude/$folder/." "$HOME/.claude/$folder" || { echo "Copying Claude Code $folder failed. Aborting."; return 1; }
