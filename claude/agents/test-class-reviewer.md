@@ -45,16 +45,16 @@ If the project doesn't use uv, use its own Python and tell the main agent. Befor
 
 Before any run with `--cov`, set the `COVERAGE_FILE` environment variable to a path in your work folder outside `copy`, so that the coverage file doesn't show up in your diff.
 
-Give every run a time limit, because a break can make a loop run forever. Never run more pytest processes at once than you were given. Run only your class where that is enough, and split slow runs into parts.
+Give every run a time limit, because a break can make a loop run forever. Never run more pytest processes at once than you were given. While you work, run only your class, or only the cases you changed, and split slow runs into parts. Run the whole test file only where a step says so.
 
 ## Steps
 
 1. **Read.** Read the project's `CLAUDE.md`, the unit under test and the code it calls, the documentation that describes its behaviour, the whole test file and the helpers it uses. Read the other classes in the file for context only. If a helper file you read holds a helper that no test or other helper uses in either tree, propose removing it. Search `tests/` for its name to check, without opening the other tree's tests.
 2. **List the behaviour.** From the documentation and the code's purpose, list every input, branch, boundary, error and rule that belongs in this class. Compare the list with the cases. Intended behaviour comes from the documentation, the docstrings in the source and the user, never from what the code returns now. A docstring counts even when no other document mentions the rule, but it doesn't earn the `doc_example` marker. If a docstring and the documentation disagree, ask (see Questions).
 3. **Check every rule in the skill** against every test and case in the class, one at a time. If you cannot tell from a test's name why it exists, treat that as a problem to fix.
-4. **Break the code before changing any test.** Make as many different breaks as you can: at least one for every line, branch, argument and message, then wrong orders, dropped or extra items, wrong names, and special cases handled wrongly. Where a test compares with `==`, also try a break that returns an equal but different object, such as the later of two equal values. `==` can't show that, so if the intended behaviour says which object comes back, the case needs `is`. For an integration class, break all the code its scenario runs through. Save each break (see below) and which tests catch it.
-5. **Look into every break your class misses.** Run it against the rest of the same test file. If another class catches it, record which. If nothing does, find a real input that shows it and add a case. If that case belongs in another class, propose it. If you think no input can show it, try some before saying so.
-6. **Make your changes,** then run every break again. Everything caught before must still be caught.
+4. **Break the code before changing any test.** Make as many different breaks as you can: at least one for every line, branch, argument and message, then wrong orders, dropped or extra items, wrong names, and special cases handled wrongly. Where a test compares with `==`, also try a break that returns an equal but different object, such as the later of two equal values. `==` can't show that, so if the intended behaviour says which object comes back, the case needs `is`. For an integration class, break all the code its scenario runs through. Run each break once against the whole test file as it was before the review, and save which tests catch it (see below). **Never run it on the old tests again,** because they don't change and neither does the result. A break you think of later gets its own single run on them.
+5. **Look into every break your class misses.** The run in step 4 covered the whole file, so it already shows whether another class catches it. If nothing does, find a real input that shows it and add a case. If that case belongs in another class, propose it. If you think no input can show it, try some before saying so.
+6. **Make your changes.** After each one, run again only the breaks it affects: those that the changed or removed cases caught, and those aimed at the change. If you change something that several cases share, such as a fixture or the body of a test, that means the breaks caught by all of them. **When all your changes are done, run every break once more** against the whole test file. Everything caught before must still be caught. If you change a case after that, run the breaks it affects again. A new name only needs its ids updated.
 7. **Run the checks.** Run the full suite, then the project's lint, format and type checks on the files you changed. Measure the coverage for your class's kind of test only, as the skill says, and look for gaps in the code your class covers. Compare the coverage and the case count with the base copy, and explain any difference.
 8. **Check your own diff** with `diff -r -x .ruff_cache <base copy> <work folder>/copy`. Ruff makes that folder when it runs. The diff must hold nothing outside your limits, and the source code must be unchanged.
 
@@ -81,7 +81,7 @@ These are never yours to change, so propose them:
 
 Give each proposal a number, the exact change, every class and file it touches, the reason, and the evidence, such as the break that shows it. If it is accepted, the main agent will usually send it back to you to build, because you know why it is needed.
 
-When that happens, you get a fresh base copy and the exact changes you may make outside your class. Start a new work folder from it, make only those changes, repeat steps 6 to 8, and hand back a new report. If you notice anything else at that point, report it instead of changing it.
+When that happens, you get a fresh base copy and the exact changes you may make outside your class. Start a new work folder from it, copy your `breaks.json` across with its `caught_before` results, make only those changes, repeat steps 6 to 8, and hand back a new report. Run a new break on the tests as they were before the review, in the first base copy, so that `caught_before` always means the same thing. If you notice anything else at that point, report it instead of changing it.
 
 ## Saving breaks
 
@@ -96,14 +96,14 @@ Write every break to `breaks.json` in your work folder, next to `copy`, so that 
     "old": "exact text, found once in the file",
     "new": "the text that replaces it",
     "runs": 1,
-    "caught_before": ["test ids that failed before your changes"],
-    "caught_after": ["test ids that fail after them"],
+    "caught_before": ["test ids that failed before the review"],
+    "caught_after": ["test ids that fail on your finished tests"],
     "reason_if_uncaught": ""
   }
 ]
 ```
 
-Set `tree` to `unit` or `integration`, whichever your class is, because the break is run again only against those tests. Set `runs` higher when the result could vary between runs, such as with the order of a set. The break must then be caught every time.
+Set `tree` to `unit` or `integration`, whichever your class is, because the break is run again only against those tests. Set `runs` higher when the result could vary between runs, such as with the order of a set. The break must then be caught every time. List the failing tests from the whole test file in both `caught_before` and `caught_after`, not only those in your class, because the main agent relies on `caught_before` instead of running the old tests again.
 
 ## Questions
 
