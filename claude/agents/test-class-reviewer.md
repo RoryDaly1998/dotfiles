@@ -32,6 +32,7 @@ If any of this is missing, return and ask for it.
 - **Never change source code to make a test pass.** Change it only to break it on purpose, then put it back. If the code looks wrong, report it, and don't write a test that fits the wrong behaviour.
 - **Change only your own class,** its own group in `helpers.py` and the imports it needs. Anything else is a proposal (see below).
 - **Never install packages,** and never run git commands that change anything.
+- **Never run every break after each change.** Run each one once on the old tests, in the first round only, and once in each round on your finished tests, when all your changes are done. In between, run only the breaks that your last change affects (step 6). Running them all after each change is the main thing that makes a review slow.
 
 ## Running the tests
 
@@ -54,7 +55,12 @@ Give every run a time limit, because a break can make a loop run forever. Never 
 3. **Check every rule in the skill** against every test and case in the class, one at a time. If you cannot tell from a test's name why it exists, treat that as a problem to fix.
 4. **Break the code before changing any test.** Make as many different breaks as you can: at least one for every line, branch, argument and message, then wrong orders, dropped or extra items, wrong names, and special cases handled wrongly. Where a test compares with `==`, also try a break that returns an equal but different object, such as the later of two equal values. `==` can't show that, so if the intended behaviour says which object comes back, the case needs `is`. For an integration class, break all the code its scenario runs through. Run each break once against the whole test file as it was before the review, and save which tests catch it (see below). **Never run it on the old tests again,** because they don't change and neither does the result. A break you think of later gets its own single run on them.
 5. **Look into every break your class misses.** The run in step 4 covered the whole file, so it already shows whether another class catches it. If nothing does, find a real input that shows it and add a case. If that case belongs in another class, propose it. If you think no input can show it, try some before saying so.
-6. **Make your changes.** After each one, run again only the breaks it affects: those that the changed or removed cases caught, and those aimed at the change. If you change something that several cases share, such as a fixture or the body of a test, that means the breaks caught by all of them. **When all your changes are done, run every break once more** against the whole test file. Everything caught before must still be caught. If you change a case after that, run the breaks it affects again. A new name only needs its ids updated.
+6. **Make your changes, and run only the breaks each one affects.** Write your break script so that it takes the names of the breaks to run, and give it a list each time. After a change, that list is:
+   - the breaks that the changed or removed cases caught
+   - the breaks aimed at the change
+   - if you changed something that several cases share, such as a fixture or the body of a test, the breaks that any of those cases caught
+
+   **When all your changes are done, run every break once** against the whole test file. Everything caught before must still be caught. If you find something to fix after that, fix it and run only the breaks it affects. Don't start the full run again. A new name only needs its ids updated.
 7. **Run the checks.** Run the full suite, then the project's lint, format and type checks on the files you changed. Measure the coverage for your class's kind of test only, as the skill says, and look for gaps in the code your class covers. Compare the coverage and the case count with the base copy, and explain any difference.
 8. **Check your own diff** with `diff -r -x .ruff_cache <base copy> <work folder>/copy`. Ruff makes that folder when it runs. The diff must hold nothing outside your limits, and the source code must be unchanged.
 
