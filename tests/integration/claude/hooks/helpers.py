@@ -12,7 +12,6 @@ def run_script(script, event, *arguments, env=None):
         input=text,
         capture_output=True,
         encoding="utf-8",
-        timeout=30,
         env=env,
     )
 

@@ -200,7 +200,7 @@ Specific rules:
 Do this when writing tests for a unit and when merging or removing tests, but not when only renaming or moving them.
 
 - In a copy outside the project, never in the project itself, make one small mistake at a time, such as a dropped argument, a swapped order or `>=` for `>`, and confirm that a test fails for each.
-- **Give each run a time limit,** because a break can make a loop run forever. A break that makes the tests run past the limit counts as caught.
+- **Give each run with a break in it a time limit,** because a break can make a loop run forever. Tests on unbroken code never need one. A break that makes the tests run past the limit counts as caught.
 - Check that each break really changes the code. One that replaces a line with itself, or never runs, proves nothing.
 - Run the breaks against the unit tests and the integration tests separately, because each tree must be complete by itself (§3).
 - Add a case for any mistake that no test catches. If none can be added, because the break changes nothing or no possible input shows it, tell the user which break it is and why.

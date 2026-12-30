@@ -11,7 +11,7 @@ from unittest.mock import Mock, call
 import pytest
 
 from claude.scripts import run_breaks
-from tests.unit.claude.scripts.helpers import build_break
+from tests.helpers import build_break
 
 pytestmark = pytest.mark.unit
 
@@ -228,7 +228,7 @@ class TestCheckSetup:
     def test_calls_run_tests_once_for_each_path(self, run_tests, worker, workers, final, paths):
         breaks = [build_break(test_file=f"tests/unit/test_{letter}.py") for letter in "bab"]
         run_breaks._check_setup(breaks, workers, final)
-        assert run_tests.call_args_list == [call(worker, path, 600, final) for path in paths]
+        assert run_tests.call_args_list == [call(worker, path, None, final) for path in paths]
 
     def test_exits_when_tests_fail_without_a_break(self, run_tests, workers):
         run_tests.return_value = ["test_a", "test_b"]
@@ -502,10 +502,21 @@ class TestRunBreak:
 
 class TestRunTests:
     @pytest.fixture(autouse=True)
+    def mkdtemp(self, worker, mocker):
+        (worker / "run").mkdir()
+        mkdtemp = mocker.patch.object(run_breaks, "tempfile").mkdtemp
+        mkdtemp.return_value = str(worker / "run")
+        return mkdtemp
+
+    @pytest.fixture(autouse=True)
     def run(self, mocker):
         fake = Mock(TimeoutExpired=subprocess.TimeoutExpired)
         fake.run.return_value.returncode = 0
         return mocker.patch.object(run_breaks, "subprocess", fake).run
+
+    def test_calls_mkdtemp_in_worker_folder(self, mkdtemp, worker):
+        run_breaks._run_tests(worker, "tests/unit", 30, False)
+        mkdtemp.assert_called_once_with(dir=worker)
 
     @pytest.mark.parametrize(
         ("stop_at_first", "options"), [(False, []), (True, ["-x"])], ids=["every_test", "first"]
@@ -513,7 +524,7 @@ class TestRunTests:
     def test_calls_run_with_pytest_command(self, run, worker, stop_at_first, options):
         run_breaks._run_tests(worker, "tests/unit", 30, stop_at_first)
         command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--tb=no", "-rfE"]
-        command += ["--basetemp", str(worker / "temp"), *options, "tests/unit"]
+        command += ["--basetemp", str(worker / "run" / "temp"), *options, "tests/unit"]
         assert run.call_args.args == (command,)
 
     def test_calls_run_in_copy_with_time_limit(self, run, worker):
@@ -550,7 +561,8 @@ class TestRunTests:
         [
             (0, "FAILED tests/a.py::test_a\n", []),
             (1, "FAILED tests/a.py::test_a[x y]\n1 failed\n", ["tests/a.py::test_a[x y]"]),
-            (1, "FAILED tests/a.py::test_a - assert 1\n", ["tests/a.py::test_a"]),
+            (1, "FAILED tests/a.py::test_a - assert [1]\n", ["tests/a.py::test_a"]),
+            (1, "FAILED tests/a.py::test_a[b - c] - no - d\n", ["tests/a.py::test_a[b - c]"]),
             (
                 1,
                 "FAILED tests/a.py::test_a\nERROR tests/a.py::test_b\n",
@@ -563,6 +575,7 @@ class TestRunTests:
             "passed",
             "failed",
             "failed_with_message",
+            "failed_with_dash_in_id",
             "failed_and_error",
             "file_cannot_load",
             "crash_without_summary",

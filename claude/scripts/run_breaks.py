@@ -25,7 +25,6 @@ from pathlib import Path
 from typing import Any
 
 PARSE_ERRORS = (SyntaxError, ValueError)
-SETUP_LIMIT_SECONDS = 600
 SMALLEST_LIMIT_SECONDS = 30
 
 
@@ -66,10 +65,11 @@ def _break_text(item: dict[str, Any], folder: Path) -> str:
 def _check_setup(
     breaks: list[dict[str, Any]], workers: queue.SimpleQueue[Path], final: bool
 ) -> float:
-    """Check that the results can be trusted, and return the time limit for one run in seconds.
+    """Check that the results can be trusted, and return the time limit for a break in seconds.
 
     The tests must pass without a break. They must also fail when a source file can't load,
     because otherwise they are testing some other copy of it and every break would look missed.
+    Only runs with a break have a limit, because a break can cause an endless loop.
     """
     worker = workers.get()
     slowest = 0.0
@@ -77,7 +77,7 @@ def _check_setup(
     for path in sorted({path for item in breaks for path in _test_paths(item, final)}):
         started = time.monotonic()
 
-        if failed := _run_tests(worker, path, SETUP_LIMIT_SECONDS, final):
+        if failed := _run_tests(worker, path, None, final):
             sys.exit(f"{path} already fails without a break: {', '.join(failed)}")
 
         slowest = max(slowest, time.monotonic() - started)
@@ -195,18 +195,20 @@ def _run_break(
         workers.put(worker)
 
 
-def _run_tests(worker: Path, path: str, limit: float, stop_at_first: bool) -> list[str]:
+def _run_tests(worker: Path, path: str, limit: float | None, stop_at_first: bool) -> list[str]:
     """Run pytest in a worker's copy and return the ids of the tests that failed.
 
-    The output goes to a file and not a pipe. A process left behind by a test keeps a pipe open,
-    and waiting for the pipe to close would then hang.
+    A test can leave a process behind, which must not affect this run or the next. The output goes
+    to a file, because waiting for a pipe that the process keeps open would hang. Each run has its
+    own temporary folder, because Windows can't clear one that the process still uses.
     """
+    folder = Path(tempfile.mkdtemp(dir=worker))
     command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--tb=no", "-rfE"]
-    command += ["--basetemp", str(worker / "temp"), *(["-x"] if stop_at_first else []), path]
+    command += ["--basetemp", str(folder / "temp"), *(["-x"] if stop_at_first else []), path]
     # The user's own pytest options could change the output that is read below.
     environment = os.environ | {"PYTEST_ADDOPTS": "", "PYTHONDONTWRITEBYTECODE": "1"}
 
-    with (worker / "output.txt").open("w", encoding="utf-8") as output:
+    with (folder / "output.txt").open("w", encoding="utf-8") as output:
         try:
             result = subprocess.run(
                 command,
@@ -224,8 +226,10 @@ def _run_tests(worker: Path, path: str, limit: float, stop_at_first: bool) -> li
     if result.returncode == 0:
         return []
 
-    text = (worker / "output.txt").read_text(encoding="utf-8", errors="replace")
-    failed = re.findall(r"^(?:FAILED|ERROR) (.+?)(?: - .*)?$", text, re.MULTILINE)
+    text = (folder / "output.txt").read_text(encoding="utf-8", errors="replace")
+    # The id can have any text in square brackets, even the " - " that comes before a message.
+    summary = r"^(?:FAILED|ERROR) ([^\[\n]+?(?:\[.*?\])?)(?: - .*)?$"
+    failed = re.findall(summary, text, re.MULTILINE)
     return failed or [f"exit code {result.returncode}"]
 
 
