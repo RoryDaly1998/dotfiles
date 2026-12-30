@@ -19,8 +19,6 @@ from tests.integration.claude.scripts.helpers import (
     run_main,
 )
 
-pytestmark = pytest.mark.integration
-
 
 class TestMain:
     @pytest.fixture(scope="class")
@@ -41,6 +39,7 @@ class TestMain:
             options=[item["name"] for item in breaks],
         )
 
+    @pytest.mark.doc_example
     def test_saves_ids_of_failing_tests_only_for_chosen_breaks(self, result):
         """The user's own pytest options are set to run no tests, which must make no difference."""
         assert result.saved == {
@@ -55,11 +54,13 @@ class TestMain:
             "not_chosen": None,
         }
 
+    @pytest.mark.doc_example
     def test_prints_only_uncaught_breaks_and_total(self, result):
         assert result.printed == (
             "missed: LOST, it was caught before\nleaves_process: missed\n3 of 5 breaks caught\n"
         )
 
+    @pytest.mark.doc_example
     def test_leaves_project_unchanged(self, result):
         project = result.folder / "project"
         files = {
@@ -69,6 +70,7 @@ class TestMain:
         }
         assert files == PROJECT_FILES
 
+    @pytest.mark.doc_example
     def test_stops_process_that_a_test_left_running(self, result):
         output = result.folder / "writer_output.txt"
         size = output.stat().st_size
@@ -77,6 +79,7 @@ class TestMain:
 
 
 class TestMainFinal:
+    @pytest.mark.doc_example
     def test_saves_first_failing_test_from_own_test_file_or_else_from_tree(self, tmp_path):
         result = run_main(tmp_path, FAILS_BOTH_TESTS, MISSED, options=["--final"])
         assert result.saved == {
@@ -86,33 +89,54 @@ class TestMainFinal:
 
 
 class TestMainProblems:
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("item", "message"),
         [
-            (build_break("bad", old="missing"), "bad: the old text is in the file 0 times"),
-            (build_break("bad", old="number + 1", new="("), "bad: the broken file isn't valid"),
-            (build_break("bad", old="number + 1", new="(number + 1)"), "bad: it doesn't change"),
-            (CAUGHT, "caught: used more than once"),
+            pytest.param(
+                build_break("bad", old="missing"),
+                "bad: the old text is in the file 0 times",
+                id="old_text_missing",
+            ),
+            pytest.param(
+                build_break("bad", old="number + 1", new="("),
+                "bad: the broken file isn't valid",
+                id="invalid_python",
+            ),
+            pytest.param(
+                build_break("bad", old="number + 1", new="(number + 1)"),
+                "bad: it doesn't change",
+                id="same_meaning",
+            ),
+            pytest.param(CAUGHT, "caught: used more than once", id="repeated_name"),
         ],
-        ids=["old_text_missing", "invalid_python", "same_meaning", "repeated_name"],
     )
     def test_exits_with_problem_of_unusable_break(self, tmp_path, item, message):
         with pytest.raises(SystemExit, match=message):
             run_main(tmp_path, CAUGHT, item)
 
+    @pytest.mark.doc_example
     def test_saves_nothing_when_one_break_is_unusable(self, tmp_path):
         breaks = [CAUGHT, build_break("bad", old="missing")]
         with contextlib.suppress(SystemExit):
             run_main(tmp_path, *breaks)
         assert json.loads((tmp_path / "breaks.json").read_text(encoding="utf-8")) == breaks
 
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("test", "message"),
         [
-            ("assert False", "test_source.py already fails without a break"),
-            ("pass", "test_source.py still passes when source.py can't load"),
+            pytest.param(
+                "assert False",
+                "test_source.py already fails without a break",
+                id="tests_already_fail",
+            ),
+            pytest.param(
+                "pass",
+                "test_source.py still passes when source.py can't load",
+                id="tests_do_not_use_the_copy",
+            ),
         ],
-        ids=["tests_already_fail", "tests_do_not_use_the_copy"],
     )
     def test_exits_when_results_could_not_be_trusted(self, tmp_path, test, message):
         files = {"tests/unit/test_source.py": f"def test_source():\n    {test}\n"}
@@ -128,6 +152,7 @@ class TestMainEndlessLoop:
         class_mocker.patch.object(run_breaks, "time").monotonic.return_value = 0
         return run_main(tmp_path_factory.mktemp("endless_loop"), ENDLESS_LOOP)
 
+    @pytest.mark.doc_example
     def test_saves_time_limit(self, result):
         assert result.saved == {"endless_loop": ["time limit"]}
 

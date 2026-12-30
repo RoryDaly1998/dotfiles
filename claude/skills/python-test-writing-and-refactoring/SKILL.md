@@ -1,6 +1,6 @@
 ---
 name: python-test-writing-and-refactoring
-description: Rules for writing or refactoring Python unit and integration tests with pytest - layout (tests/unit and tests/integration), one test class per function/class/method, ordering, patching at point of use, mock/fixture/helper placement, the unit, integration and doc_example markers, and full base/edge/boundary/failure/adversarial coverage. Use only when writing, extending or refactoring Python tests; not for writing production code.
+description: Rules for writing or refactoring Python unit and integration tests with pytest - layout (tests/unit and tests/integration), one test class per function/class/method, ordering, patching at point of use, mock/fixture/helper placement, parametrised ids, the doc_example marker, and full base/edge/boundary/failure/adversarial coverage. Use only when writing, extending or refactoring Python tests; not for writing production code.
 ---
 
 # Python test writing and refactoring
@@ -29,8 +29,8 @@ Follow every rule below when writing new tests or refactoring existing ones. The
 - **Judge each kind of test on its own.** When writing, reviewing or deciding on unit tests, never look at the integration tests, and never look at the unit tests when doing the same for integration tests. Each tree must be complete by itself, so a gap in one is never excused by what the other covers. This applies to the tests themselves, not to shared helpers and fixtures (§6).
 - `tests/` sits at the repository root and holds two trees, `tests/unit/` and `tests/integration/`. Each mirrors the project's Python layout one-to-one, whatever the directories are called: one test file per source file, at the same relative path, with a `test_` prefix. If the Python code lives under `src/`, mirror the contents of `src/` and leave out the `src` segment. Python outside `src/` mirrors at its own path. A source file with no integration tests has no file in `tests/integration/`.
 - Do not add `__init__.py` files under `tests/`. Import helpers by their full path from the repository root, e.g. `from tests.unit.my_package.webhook.helpers import build_event`, because a bare `from helpers import ...` does not work in `importlib` mode (§10).
-- Every test file sets its marker straight after its imports: `pytestmark = pytest.mark.unit` in `tests/unit/` and `pytestmark = pytest.mark.integration` in `tests/integration/`. `pytest -m unit` then runs the unit tests alone, `pytest -m integration` runs the integration tests alone, and plain `pytest` runs both.
-- Mark every test, unit or integration, that covers an example or an explicit rule given in the project's documentation (such as the README or a design doc, but not docstrings) with `@pytest.mark.doc_example`, so `pytest -m doc_example` checks that the documentation still holds.
+- The folders separate the two kinds of test, so don't add markers for them. `pytest tests/unit` runs the unit tests alone, `pytest tests/integration` runs the integration tests alone, and plain `pytest` runs both.
+- Mark every test, unit or integration, that covers an example or an explicit rule given in the project's documentation (such as the README or a design doc, but not docstrings) with `@pytest.mark.doc_example`, so `pytest -m doc_example` checks that the documentation still holds. If the documentation covers only some cases of a parametrised test, mark those cases and not the whole test: `pytest.param(..., id="suffix", marks=pytest.mark.doc_example)`.
 
 ## 4. Structure of a test file
 
@@ -39,9 +39,8 @@ Follow every rule below when writing new tests or refactoring existing ones. The
 A test file holds, in this order:
 
 1. Imports.
-2. The `pytestmark` line (§3).
-3. Module-level fixtures and mocks shared by more than one test class.
-4. Test classes.
+2. Module-level fixtures and mocks shared by more than one test class.
+3. Test classes.
 
 **Unit tests:**
 
@@ -68,7 +67,8 @@ A test file holds, in this order:
 
 ### 4.3 Assertions, merging and duplicates
 
-- **One assertion per test.** Use `@pytest.mark.parametrize` (with `ids=`) to cover several inputs of the same shape instead of adding assertions. A `pytest.raises` block or a single `assert_called_once_with` counts as the one assertion.
+- **One assertion per test.** Use `@pytest.mark.parametrize` to cover several inputs of the same shape instead of adding assertions. A `pytest.raises` block or a single `assert_called_once_with` counts as the one assertion.
+- **Give every parametrised case its id with `pytest.param(..., id="...")`,** never in a separate `ids=` list, which can end up on the wrong cases when one is added or moved. Leave the id out only when every value in the list is a string that is already a clear name, such as `["stat", "unlink"]`.
 - **Match the part of the message that identifies the error:** `pytest.raises(TypeError, match="left unfilled")`, not a bare `pytest.raises(TypeError)`, which would also pass on an unrelated error. Match what went wrong, not any advice after it on how to fix it. Leave `match` out only when the type alone identifies the error.
 - **Merge tests of the same shape into one parametrised test.** They have the same shape if their bodies are identical and only the inputs, the expected values, or the error type and message differ, so pass `error` and `message` as parameters too. If the name no longer fits every case, rename the test instead of splitting it. A merged test's name can be more general, such as `test_raises_type_error_that_names_the_cause`, as long as it is true and the case ids give the detail. Keep tests apart if merging them would need an `if`, different mock setup or a different kind of assertion.
 - **No duplicate tests.** Keep a case only if it could catch a mistake that no other case would. A longer or more deeply nested version of a case stays only if it catches something the simpler one misses. Compare cases across every class in the file, not only within one test. The same input can appear twice if each test asserts something different about it. Before removing a case, check it as in §8.
@@ -223,8 +223,6 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = ["--strict-markers", "--import-mode=importlib"]
 markers = [
-    "unit: covers one unit with every collaborator mocked (select with -m unit)",
-    "integration: runs the real code together, with no collaborators mocked (deselect with -m \"not integration\")",
     "doc_example: covers an example or explicit rule given in the documentation (select with -m doc_example)",
 ]
 
@@ -238,7 +236,7 @@ include_namespace_packages = true
 ```
 
 - **`pythonpath`** makes the source packages importable. Drop it if the project has no `src/` directory.
-- **`--strict-markers`** makes an unregistered marker an error, so all three markers must be listed.
+- **`--strict-markers`** makes an unregistered marker an error, so `doc_example` must be listed.
 - **`--import-mode=importlib`** lets test files with the same name sit in different directories without `__init__.py` files, which the unit and integration trees rely on. In the default mode they fail with "import file mismatch". (Tested with pytest 9.2.)
 - **`source`** includes `tests`, so a line in a test or helper that never runs shows up as well. Use the project's own folders if it has no `src/` directory.
 - **`branch`** checks that both outcomes of each `if` are tested.
@@ -251,7 +249,8 @@ If ruff's `D` (pydocstyle) or `ANN` (annotations) rules are enabled, add them to
 
 These are the rules that are easiest to miss. Every other rule still applies.
 
-- [ ] Every test file sets `pytestmark` to `pytest.mark.unit` or `pytest.mark.integration`, and every test of a documented example or rule has `@pytest.mark.doc_example`.
+- [ ] Every test or case that covers a documented example or rule is marked `doc_example`, and no others are.
+- [ ] Every parametrised case has its id in `pytest.param`, not in an `ids=` list.
 - [ ] Every test name and docstring is true for every one of its cases.
 - [ ] Errors are matched on the part of the message that identifies them.
 - [ ] No duplicate tests or helpers, and every removed case was checked with a break aimed at it.

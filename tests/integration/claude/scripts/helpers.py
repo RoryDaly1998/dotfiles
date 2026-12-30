@@ -73,7 +73,7 @@ import pytest
 import source
 
 
-@pytest.mark.parametrize("number", [1], ids=["one - positive"])
+@pytest.mark.parametrize("number", [pytest.param(1, id="one - positive")])
 def test_add_one(number):
     assert source.add_one(number) == 2
 

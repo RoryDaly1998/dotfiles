@@ -6,8 +6,6 @@ import types
 
 import pytest
 
-pytestmark = pytest.mark.unit
-
 
 class TestBlockOnCrash:
     @pytest.fixture
@@ -16,8 +14,11 @@ class TestBlockOnCrash:
 
     @pytest.mark.parametrize(
         "part",
-        [b"Blocked", b"block-env-files.py crashed", b"ValueError: bad input"],
-        ids=["decision", "hook_name", "error"],
+        [
+            pytest.param(b"Blocked", id="decision"),
+            pytest.param(b"block-env-files.py crashed", id="hook_name"),
+            pytest.param(b"ValueError: bad input", id="error"),
+        ],
     )
     def test_writes_decision_hook_name_and_error_to_stderr_before_exiting(
         self, block_env_files, exit_process, mocker, part
@@ -34,10 +35,13 @@ class TestBlockOnCrash:
     @pytest.mark.parametrize(
         ("error", "traceback"),
         [
-            (ValueError("bad input"), types.TracebackType(None, sys._getframe(), 0, 1)),
-            (KeyboardInterrupt(), None),
+            pytest.param(
+                ValueError("bad input"),
+                types.TracebackType(None, sys._getframe(), 0, 1),
+                id="error_with_traceback",
+            ),
+            pytest.param(KeyboardInterrupt(), None, id="interrupt_without_message_or_traceback"),
         ],
-        ids=["error_with_traceback", "interrupt_without_message_or_traceback"],
     )
     def test_exits_with_code_2(self, block_env_files, exit_process, error, traceback):
         block_env_files._block_on_crash(type(error), error, traceback)
@@ -74,12 +78,18 @@ class TestMain:
     @pytest.mark.parametrize(
         ("event", "error", "message"),
         [
-            (None, TypeError, "NoneType"),
-            ({"tool_input": {"file_path": "README.md"}}, KeyError, "tool_name"),
-            ({"tool_name": "Read"}, KeyError, "tool_input"),
-            ({"tool_name": "Read", "tool_input": None}, AttributeError, "NoneType"),
+            pytest.param(None, TypeError, "NoneType", id="null_event"),
+            pytest.param(
+                {"tool_input": {"file_path": "README.md"}}, KeyError, "tool_name", id="no_tool_name"
+            ),
+            pytest.param({"tool_name": "Read"}, KeyError, "tool_input", id="no_tool_input"),
+            pytest.param(
+                {"tool_name": "Read", "tool_input": None},
+                AttributeError,
+                "NoneType",
+                id="null_tool_input",
+            ),
         ],
-        ids=["null_event", "no_tool_name", "no_tool_input", "null_tool_input"],
     )
     def test_raises_error_for_malformed_event(
         self, block_env_files, load_event, event, error, message
@@ -92,26 +102,34 @@ class TestMain:
     @pytest.mark.parametrize(
         ("tool_name", "tool_input", "checked"),
         [
-            ("Bash", {"command": "ls", "description": "List files"}, ["ls"]),
-            ("Glob", {"pattern": "*.py"}, ["", "*.py"]),
-            ("Glob", {"pattern": "*.py", "path": "src"}, ["src", "*.py"]),
-            ("Grep", {"pattern": "text"}, ["", ""]),
-            ("Grep", {"pattern": "text", "path": "src", "glob": "*.md"}, ["src", "*.md"]),
-            ("Monitor", {"command": "ls", "description": "List files"}, ["ls"]),
-            ("PowerShell", {"command": "dir", "description": "List files"}, ["dir"]),
-            ("Read", {"file_path": "README.md", "limit": 5}, ["README.md"]),
-            ("Write", {"file_path": "README.md", "content": "text"}, []),
-        ],
-        ids=[
-            "bash",
-            "glob_without_path",
-            "glob_with_every_field",
-            "grep_without_optional_fields",
-            "grep_with_every_field",
-            "monitor",
-            "powershell",
-            "read",
-            "other_tool",
+            pytest.param("Bash", {"command": "ls", "description": "List files"}, ["ls"], id="bash"),
+            pytest.param("Glob", {"pattern": "*.py"}, ["", "*.py"], id="glob_without_path"),
+            pytest.param(
+                "Glob",
+                {"pattern": "*.py", "path": "src"},
+                ["src", "*.py"],
+                id="glob_with_every_field",
+            ),
+            pytest.param("Grep", {"pattern": "text"}, ["", ""], id="grep_without_optional_fields"),
+            pytest.param(
+                "Grep",
+                {"pattern": "text", "path": "src", "glob": "*.md"},
+                ["src", "*.md"],
+                id="grep_with_every_field",
+            ),
+            pytest.param(
+                "Monitor", {"command": "ls", "description": "List files"}, ["ls"], id="monitor"
+            ),
+            pytest.param(
+                "PowerShell",
+                {"command": "dir", "description": "List files"},
+                ["dir"],
+                id="powershell",
+            ),
+            pytest.param("Read", {"file_path": "README.md", "limit": 5}, ["README.md"], id="read"),
+            pytest.param(
+                "Write", {"file_path": "README.md", "content": "text"}, [], id="other_tool"
+            ),
         ],
     )
     def test_calls_names_env_file_with_each_field_that_names_files(
@@ -121,7 +139,14 @@ class TestMain:
         block_env_files.main()
         assert [call.args[0] for call in names_env_file.call_args_list] == checked
 
-    @pytest.mark.parametrize("value", [None, 5, ["a", "b"]], ids=["null", "number", "list"])
+    @pytest.mark.parametrize(
+        "value",
+        [
+            pytest.param(None, id="null"),
+            pytest.param(5, id="number"),
+            pytest.param(["a", "b"], id="list"),
+        ],
+    )
     def test_calls_names_env_file_with_string_for_any_value(
         self, block_env_files, load_event, names_env_file, value
     ):
@@ -137,11 +162,14 @@ class TestMain:
         block_env_files.main()
         assert "Blocked: reading environment files" in capsys.readouterr().err
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("results", "expected"),
-        [([False, False], 0), ([True, False], 2), ([False, True], 2), ([True, True], 2)],
-        ids=["no_field", "first_field", "last_field", "every_field"],
+        [
+            pytest.param([False, False], 0, id="no_field"),
+            pytest.param([True, False], 2, id="first_field", marks=pytest.mark.doc_example),
+            pytest.param([False, True], 2, id="last_field", marks=pytest.mark.doc_example),
+            pytest.param([True, True], 2, id="every_field", marks=pytest.mark.doc_example),
+        ],
     )
     def test_returns_2_only_when_a_field_names_an_env_file(
         self, block_env_files, load_event, names_env_file, results, expected
@@ -160,7 +188,6 @@ class TestMain:
 
 
 class TestNamesEnvFile:
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("text", "expected"),
         [
@@ -181,7 +208,7 @@ class TestNamesEnvFile:
             pytest.param("*.env.local", True, id="star_before_suffix"),
             pytest.param("??.env.local", True, id="two_question_marks_before_suffix"),
             pytest.param(".env.{local,prod}", True, id="suffixes_in_braces"),
-            pytest.param(".env", True, id="base_name"),
+            pytest.param(".env", True, id="base_name", marks=pytest.mark.doc_example),
             pytest.param(".env.", True, id="trailing_dot"),
             pytest.param("prod.env", True, id="prefix"),
             pytest.param("prod.env..", True, id="prefix_and_two_trailing_dots"),

@@ -7,8 +7,6 @@ import pytest
 from claude.hooks import wait_for_reviewers
 from tests.helpers import SHELL_TASK, START, FakeClock, build_reviewer_task
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.fixture
 def clock(mocker):
@@ -86,8 +84,7 @@ class TestMain:
 
     @pytest.mark.parametrize(
         "name",
-        ["mkdir", "s1_a1_finished.touch"],
-        ids=["mkdir", "touch"],
+        [pytest.param("mkdir", id="mkdir"), pytest.param("s1_a1_finished.touch", id="touch")],
     )
     @pytest.mark.usefixtures("record_mode")
     def test_propagates_error_from_mkdir_and_touch(self, calls, name):
@@ -103,8 +100,7 @@ class TestMain:
 
     @pytest.mark.parametrize(
         ("argument", "seconds"),
-        [("0", 0), ("0.5", 0.5)],
-        ids=["zero", "fraction"],
+        [pytest.param("0", 0, id="zero"), pytest.param("0.5", 0.5, id="fraction")],
     )
     @pytest.mark.usefixtures("wait_mode")
     def test_calls_wait_for_reviewer_with_session_ids_and_seconds_when_waiting(
@@ -128,7 +124,9 @@ class TestMain:
         wait_for_reviewers.main()
         assert capsys.readouterr().out == "block decision\n"
 
-    @pytest.mark.parametrize("mode", ["record_mode", "wait_mode"], ids=["record", "wait"])
+    @pytest.mark.parametrize(
+        "mode", [pytest.param("record_mode", id="record"), pytest.param("wait_mode", id="wait")]
+    )
     def test_prints_nothing_when_there_is_no_message(self, request, capsys, mode):
         request.getfixturevalue(mode)
         wait_for_reviewers.main()
@@ -143,11 +141,15 @@ class TestMarker:
     @pytest.mark.parametrize(
         ("agent_id", "state", "name"),
         [
-            ("a1", "finished", "s1.a1.finished"),
-            ("a1", "timed_out", "s1.a1.timed_out"),
-            (" Agent.2 ", "finished", "s1. Agent.2 .finished"),
+            pytest.param("a1", "finished", "s1.a1.finished", id="finished"),
+            pytest.param("a1", "timed_out", "s1.a1.timed_out", id="timed_out"),
+            pytest.param(
+                " Agent.2 ",
+                "finished",
+                "s1. Agent.2 .finished",
+                id="id_with_capital_dot_and_spaces",
+            ),
         ],
-        ids=["finished", "timed_out", "id_with_capital_dot_and_spaces"],
     )
     def test_returns_path_in_marker_folder_named_after_session_agent_and_state(
         self, mocker, agent_id, state, name
@@ -167,37 +169,51 @@ class TestRunningReviewers:
     @pytest.mark.parametrize(
         ("event", "expected"),
         [
-            ({}, set()),
-            ({"background_tasks": None}, set()),
-            ({"background_tasks": []}, set()),
-            ({"background_tasks": [build_reviewer_task("a1")]}, {"a1"}),
-            (
+            pytest.param({}, set(), id="no_task_list"),
+            pytest.param({"background_tasks": None}, set(), id="null_task_list"),
+            pytest.param({"background_tasks": []}, set(), id="no_tasks"),
+            pytest.param(
+                {"background_tasks": [build_reviewer_task("a1")]}, {"a1"}, id="one_reviewer"
+            ),
+            pytest.param(
                 {"background_tasks": [build_reviewer_task("a1"), build_reviewer_task("a2")]},
                 {"a1", "a2"},
+                id="several_reviewers",
             ),
-            ({"background_tasks": [build_reviewer_task("a1", agent_type="Explore")]}, set()),
-            (
+            pytest.param(
+                {"background_tasks": [build_reviewer_task("a1", agent_type="Explore")]},
+                set(),
+                id="other_agent_type",
+            ),
+            pytest.param(
                 {
                     "background_tasks": [
                         build_reviewer_task("a1", agent_type="my-python-test-class-reviewer")
                     ]
                 },
                 set(),
+                id="agent_type_with_prefix",
             ),
-            (
+            pytest.param(
                 {
                     "background_tasks": [
                         build_reviewer_task("a1", agent_type="python-test-class-reviewer-2")
                     ]
                 },
                 set(),
+                id="agent_type_with_suffix",
             ),
-            ({"background_tasks": [build_reviewer_task("a1", status="failed")]}, set()),
-            (
+            pytest.param(
+                {"background_tasks": [build_reviewer_task("a1", status="failed")]},
+                set(),
+                id="failed_reviewer",
+            ),
+            pytest.param(
                 {"background_tasks": [{"id": "a1", "agent_type": "python-test-class-reviewer"}]},
                 set(),
+                id="reviewer_without_status",
             ),
-            (
+            pytest.param(
                 {
                     "background_tasks": [
                         SHELL_TASK,
@@ -206,20 +222,8 @@ class TestRunningReviewers:
                     ]
                 },
                 {"a2"},
+                id="reviewer_after_skipped_tasks",
             ),
-        ],
-        ids=[
-            "no_task_list",
-            "null_task_list",
-            "no_tasks",
-            "one_reviewer",
-            "several_reviewers",
-            "other_agent_type",
-            "agent_type_with_prefix",
-            "agent_type_with_suffix",
-            "failed_reviewer",
-            "reviewer_without_status",
-            "reviewer_after_skipped_tasks",
         ],
     )
     def test_returns_ids_of_reviewers_still_running(self, event, expected):
@@ -245,22 +249,21 @@ class TestTakeFinished:
     @pytest.mark.parametrize(
         ("names", "expected"),
         [
-            ([], []),
-            (["s1.a1.finished"], ["a1"]),
-            (["s1.a2.finished", "s1.a1.finished", "s1.a3.finished"], ["a1", "a2", "a3"]),
-            (["s1. Agent.2.finished.finished"], [" Agent.2.finished"]),
-            (["s1.a1.finished", "s1.a1.timed_out"], ["a1"]),
-            (["s1.a1.timed_out"], []),
-            (["s2.a1.finished", "s12.a1.finished"], []),
-        ],
-        ids=[
-            "none",
-            "one",
-            "several",
-            "id_with_dots",
-            "finished_after_timing_out",
-            "timed_out",
-            "other_sessions",
+            pytest.param([], [], id="none"),
+            pytest.param(["s1.a1.finished"], ["a1"], id="one"),
+            pytest.param(
+                ["s1.a2.finished", "s1.a1.finished", "s1.a3.finished"],
+                ["a1", "a2", "a3"],
+                id="several",
+            ),
+            pytest.param(
+                ["s1. Agent.2.finished.finished"], [" Agent.2.finished"], id="id_with_dots"
+            ),
+            pytest.param(
+                ["s1.a1.finished", "s1.a1.timed_out"], ["a1"], id="finished_after_timing_out"
+            ),
+            pytest.param(["s1.a1.timed_out"], [], id="timed_out"),
+            pytest.param(["s2.a1.finished", "s12.a1.finished"], [], id="other_sessions"),
         ],
     )
     def test_returns_ids_of_finished_reviewers_in_order(self, marker_folder, names, expected):
@@ -315,18 +318,13 @@ class TestWaitForReviewer:
     @pytest.mark.parametrize(
         ("running", "finish_after", "ids"),
         [
-            (set(), {"a1": 0}, "a1"),
-            ({"a1", "a2"}, {"a1": 0}, "a1"),
-            ({"a1", "a2"}, {"a1": 4}, "a1"),
-            ({"a1", "a2"}, {"a1": 5}, "a1"),
-            ({"a1", "a2", "a3"}, {"a1": 2, "a2": 2, "a3": 3}, "a1, a2"),
-        ],
-        ids=[
-            "just_before_the_main_one_stopped",
-            "already_finished",
-            "before_the_limit",
-            "exactly_on_the_limit",
-            "two_at_once",
+            pytest.param(set(), {"a1": 0}, "a1", id="just_before_the_main_one_stopped"),
+            pytest.param({"a1", "a2"}, {"a1": 0}, "a1", id="already_finished"),
+            pytest.param({"a1", "a2"}, {"a1": 4}, "a1", id="before_the_limit"),
+            pytest.param({"a1", "a2"}, {"a1": 5}, "a1", id="exactly_on_the_limit"),
+            pytest.param(
+                {"a1", "a2", "a3"}, {"a1": 2, "a2": 2, "a3": 3}, "a1, a2", id="two_at_once"
+            ),
         ],
     )
     def test_returns_finished_message_as_soon_as_a_reviewer_finishes(
@@ -344,11 +342,13 @@ class TestWaitForReviewer:
         wait_for_reviewers._wait_for_reviewer("s1", {"a1"}, 5)
         take_finished.assert_called_once_with("s1")
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("max_seconds", "waited"),
-        [(0, 0), (5, 5), (0.5, 1)],
-        ids=["no_time", "whole_seconds", "fraction"],
+        [
+            pytest.param(0, 0, id="no_time"),
+            pytest.param(5, 5, id="whole_seconds", marks=pytest.mark.doc_example),
+            pytest.param(0.5, 1, id="fraction"),
+        ],
     )
     def test_stops_at_first_check_after_time_runs_out(self, clock, max_seconds, waited):
         wait_for_reviewers._wait_for_reviewer("s1", {"a1"}, max_seconds)
@@ -356,8 +356,12 @@ class TestWaitForReviewer:
 
     @pytest.mark.parametrize(
         ("finish_after", "touched"),
-        [({}, {("s1", "a1", "timed_out"), ("s1", "a2", "timed_out")}), ({"a1": 1}, set())],
-        ids=["nobody_finished", "one_finished"],
+        [
+            pytest.param(
+                {}, {("s1", "a1", "timed_out"), ("s1", "a2", "timed_out")}, id="nobody_finished"
+            ),
+            pytest.param({"a1": 1}, set(), id="one_finished"),
+        ],
     )
     def test_touches_timed_out_markers_only_when_nobody_finishes(
         self, finish_times, markers, finish_after, touched
@@ -370,30 +374,29 @@ class TestWaitForReviewer:
         result = wait_for_reviewers._wait_for_reviewer("s1", set("abcdefghijkl"), 5)
         assert "waited for again: a, b, c, d, e, f, g, h, i, j, k, l." in str(result)
 
-    @pytest.mark.doc_example
-    @pytest.mark.parametrize("finish_after", [0, 10], ids=["finished", "timed_out"])
-    @pytest.mark.parametrize(
-        "instruction", ["(echo ok)", "carry on"], ids=["run_a_command", "carry_on"]
-    )
-    def test_returns_message_that_says_to_receive_reports_and_carry_on(
-        self, finish_times, finish_after, instruction
-    ):
-        finish_times.update(a1=START + finish_after)
-        assert instruction in str(wait_for_reviewers._wait_for_reviewer("s1", {"a1"}, 5))
-
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "instruction",
-        ["start the next reviewer", "end your turn again"],
-        ids=["start_next", "wait_again"],
+        [
+            pytest.param("(echo ok)", id="run_a_command", marks=pytest.mark.doc_example),
+            pytest.param("carry on", id="carry_on"),
+            pytest.param("start the next reviewer", id="start_next", marks=pytest.mark.doc_example),
+            pytest.param("end your turn again", id="wait_again", marks=pytest.mark.doc_example),
+        ],
     )
-    def test_returns_finished_message_that_says_to_start_the_next_and_wait_again(
-        self, finish_times, instruction
-    ):
+    def test_returns_finished_message_that_says_what_to_do_next(self, finish_times, instruction):
         """Without this, reviewers would run in waves, or the report would come too early."""
         finish_times.update(a1=START)
-        result = wait_for_reviewers._wait_for_reviewer("s1", {"a1"}, 5)
-        assert instruction in str(result)
+        assert instruction in str(wait_for_reviewers._wait_for_reviewer("s1", {"a1"}, 5))
+
+    @pytest.mark.parametrize(
+        "instruction",
+        [
+            pytest.param("(echo ok)", id="run_a_command"),
+            pytest.param("carry on", id="carry_on"),
+        ],
+    )
+    def test_returns_timed_out_message_that_says_what_to_do_next(self, instruction):
+        assert instruction in str(wait_for_reviewers._wait_for_reviewer("s1", {"a1"}, 5))
 
     def test_sleeps_one_second_between_checks(self, clock, finish_times, mocker):
         finish_times.update(a1=START + 3)

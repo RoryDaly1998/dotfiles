@@ -8,8 +8,6 @@ from claude.hooks import wait_for_reviewers
 from tests.helpers import SHELL_TASK, START, build_reviewer_task
 from tests.integration.claude.hooks.helpers import ScheduledClock, run_script
 
-pytestmark = pytest.mark.integration
-
 
 @pytest.fixture
 def add_marker(marker_folder):
@@ -82,26 +80,30 @@ class TestMainWaitForNobody:
     @pytest.mark.parametrize(
         "event",
         [
-            {},
-            {"background_tasks": None},
-            {"background_tasks": []},
-            {"background_tasks": [SHELL_TASK]},
-            {"background_tasks": [build_reviewer_task("a1", agent_type="Explore")]},
-            {"background_tasks": [build_reviewer_task("a1", agent_type="code-reviewer")]},
-            {"background_tasks": [build_reviewer_task("a1", status="completed")]},
-            {"background_tasks": [build_reviewer_task("a1", status="failed")]},
-            {"background_tasks": [{"id": "a1", "agent_type": "python-test-class-reviewer"}]},
-        ],
-        ids=[
-            "no_task_list",
-            "null_task_list",
-            "no_tasks",
-            "shell_command",
-            "other_agent",
-            "other_reviewer",
-            "finished_reviewer",
-            "failed_reviewer",
-            "reviewer_without_status",
+            pytest.param({}, id="no_task_list"),
+            pytest.param({"background_tasks": None}, id="null_task_list"),
+            pytest.param({"background_tasks": []}, id="no_tasks"),
+            pytest.param({"background_tasks": [SHELL_TASK]}, id="shell_command"),
+            pytest.param(
+                {"background_tasks": [build_reviewer_task("a1", agent_type="Explore")]},
+                id="other_agent",
+            ),
+            pytest.param(
+                {"background_tasks": [build_reviewer_task("a1", agent_type="code-reviewer")]},
+                id="other_reviewer",
+            ),
+            pytest.param(
+                {"background_tasks": [build_reviewer_task("a1", status="completed")]},
+                id="finished_reviewer",
+            ),
+            pytest.param(
+                {"background_tasks": [build_reviewer_task("a1", status="failed")]},
+                id="failed_reviewer",
+            ),
+            pytest.param(
+                {"background_tasks": [{"id": "a1", "agent_type": "python-test-class-reviewer"}]},
+                id="reviewer_without_status",
+            ),
         ],
     )
     def test_prints_nothing_when_no_reviewer_is_running(self, run_main, capsys, event):
@@ -125,8 +127,11 @@ class TestMainWait:
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "instruction",
-        ["echo ok", "start the next reviewer", "end your turn again"],
-        ids=["receive_reports", "start_next", "wait_again"],
+        [
+            pytest.param("echo ok", id="receive_reports"),
+            pytest.param("start the next reviewer", id="start_next"),
+            pytest.param("end your turn again", id="wait_again"),
+        ],
     )
     def test_reason_tells_main_reviewer_how_to_continue(self, record, wait, instruction):
         record("a1")
@@ -183,16 +188,19 @@ class TestMainWait:
 
 
 class TestMainTimeOut:
-    @pytest.mark.doc_example
     def test_blocks_with_message_that_time_ran_out(self, wait):
         reason = wait_for_reviewers.TIMED_OUT.format(ids="a1")
         assert wait("a1") == {"decision": "block", "reason": reason}
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         "instruction",
-        ["echo ok", "carry on", "say in your report which classes were not fully reviewed"],
-        ids=["receive_reports", "carry_on", "report_classes"],
+        [
+            pytest.param("echo ok", id="receive_reports"),
+            pytest.param("carry on", id="carry_on"),
+            pytest.param(
+                "say in your report which classes were not fully reviewed", id="report_classes"
+            ),
+        ],
     )
     def test_reason_tells_main_reviewer_how_to_continue(self, wait, instruction):
         assert instruction in wait("a1")["reason"]
@@ -200,8 +208,11 @@ class TestMainTimeOut:
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("finishes_after", "message"),
-        [(1799, "have finished"), (1800, "have finished"), (1801, "did not finish in time")],
-        ids=["just_under", "exactly", "just_over"],
+        [
+            pytest.param(1799, "have finished", id="just_under"),
+            pytest.param(1800, "have finished", id="exactly"),
+            pytest.param(1801, "did not finish in time", id="just_over"),
+        ],
     )
     def test_gives_up_only_after_30_minutes(self, record, wait, clock, finishes_after, message):
         clock.actions = {START + finishes_after: lambda: record("a1")}
@@ -209,8 +220,11 @@ class TestMainTimeOut:
 
     @pytest.mark.parametrize(
         ("seconds", "waited"),
-        [("0", 0), ("5", 5), ("0.5", 1)],
-        ids=["no_time", "whole_seconds", "fraction"],
+        [
+            pytest.param("0", 0, id="no_time"),
+            pytest.param("5", 5, id="whole_seconds"),
+            pytest.param("0.5", 1, id="fraction"),
+        ],
     )
     def test_stops_at_first_check_after_time_runs_out(self, wait, clock, seconds, waited):
         wait("a1", seconds=seconds)
@@ -219,7 +233,6 @@ class TestMainTimeOut:
     def test_names_every_running_reviewer_in_order(self, wait):
         assert ": a, b, c, d, e, f, g, h, i, j." in wait(*"jihgfedcba", seconds="5")["reason"]
 
-    @pytest.mark.doc_example
     def test_does_not_wait_again_for_reviewers_that_timed_out(self, wait):
         wait("a1", "a2", seconds="5")
         assert wait("a1", "a2") == {}
@@ -251,11 +264,12 @@ class TestMainScript:
         run_hook({"agent_id": "a1"}, "record")
         assert (tmp_path / "claude_reviewer_markers" / "s1.a1.finished").exists()
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("recorded", "message"),
-        [("s1", "have finished: a1."), ("s2", "won't be waited for")],
-        ids=["finished", "timed_out"],
+        [
+            pytest.param("s1", "have finished: a1.", id="finished", marks=pytest.mark.doc_example),
+            pytest.param("s2", "won't be waited for", id="timed_out"),
+        ],
     )
     def test_prints_reason_for_outcome_when_waiting(self, run_hook, recorded, message):
         run_hook({"session_id": recorded, "agent_id": "a1"}, "record")
@@ -265,12 +279,17 @@ class TestMainScript:
     @pytest.mark.parametrize(
         ("event", "arguments"),
         [
-            ({"agent_id": "a1"}, ["record"]),
-            ({"agent_id": "a1", "last_assistant_message": "“café”"}, ["record"]),
-            ({"background_tasks": []}, ["wait", "0"]),
-            ({"background_tasks": [build_reviewer_task("a1")]}, ["wait", "0"]),
+            pytest.param({"agent_id": "a1"}, ["record"], id="record"),
+            pytest.param(
+                {"agent_id": "a1", "last_assistant_message": "“café”"},
+                ["record"],
+                id="accents_and_curly_quotes",
+            ),
+            pytest.param({"background_tasks": []}, ["wait", "0"], id="wait_for_nobody"),
+            pytest.param(
+                {"background_tasks": [build_reviewer_task("a1")]}, ["wait", "0"], id="time_out"
+            ),
         ],
-        ids=["record", "accents_and_curly_quotes", "wait_for_nobody", "time_out"],
     )
     def test_exits_with_code_0(self, run_hook, event, arguments):
         """Claude Code reads the decision to block only when the exit code is 0."""
