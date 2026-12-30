@@ -2,6 +2,7 @@ import contextlib
 import importlib
 import io
 import sys
+import types
 
 import pytest
 
@@ -15,30 +16,36 @@ class TestBlockOnCrash:
 
     @pytest.mark.parametrize(
         "part",
-        ["Blocked", "block-env-files.py crashed", "ValueError: bad input"],
+        [b"Blocked", b"block-env-files.py crashed", b"ValueError: bad input"],
         ids=["decision", "hook_name", "error"],
     )
-    @pytest.mark.usefixtures("exit_process")
-    def test_prints_decision_hook_name_and_error_to_stderr(self, block_env_files, capsys, part):
-        block_env_files._block_on_crash(ValueError, ValueError("bad input"), None)
-        assert part in capsys.readouterr().err
-
-    def test_writes_message_before_exiting(self, block_env_files, exit_process, mocker):
+    def test_writes_decision_hook_name_and_error_to_stderr_before_exiting(
+        self, block_env_files, exit_process, mocker, part
+    ):
         """os._exit throws away any output that is still waiting to be written."""
         output = io.BytesIO()
         written = []
         mocker.patch.object(block_env_files, "sys", stderr=io.TextIOWrapper(output))
         exit_process.side_effect = lambda code: written.append(output.getvalue())
         block_env_files._block_on_crash(ValueError, ValueError("bad input"), None)
-        assert b"ValueError: bad input" in written[0]
+        assert part in written[0]
 
     @pytest.mark.doc_example
-    def test_exits_with_code_2(self, block_env_files, exit_process):
-        block_env_files._block_on_crash(ValueError, ValueError("bad input"), None)
+    @pytest.mark.parametrize(
+        ("error", "traceback"),
+        [
+            (ValueError("bad input"), types.TracebackType(None, sys._getframe(), 0, 1)),
+            (KeyboardInterrupt(), None),
+        ],
+        ids=["error_with_traceback", "interrupt_without_message_or_traceback"],
+    )
+    def test_exits_with_code_2(self, block_env_files, exit_process, error, traceback):
+        block_env_files._block_on_crash(type(error), error, traceback)
         exit_process.assert_called_once_with(2)
 
+    @pytest.mark.doc_example
     def test_is_set_as_excepthook_before_rest_of_file_loads(self, block_env_files, mocker):
-        mocker.patch.object(block_env_files.re, "compile", side_effect=RuntimeError)
+        mocker.patch.object(block_env_files.re, "escape", side_effect=RuntimeError)
         with contextlib.suppress(RuntimeError):
             importlib.reload(block_env_files)
         assert sys.excepthook is block_env_files._block_on_crash
@@ -67,11 +74,12 @@ class TestMain:
     @pytest.mark.parametrize(
         ("event", "error", "message"),
         [
+            (None, TypeError, "NoneType"),
             ({"tool_input": {"file_path": "README.md"}}, KeyError, "tool_name"),
             ({"tool_name": "Read"}, KeyError, "tool_input"),
             ({"tool_name": "Read", "tool_input": None}, AttributeError, "NoneType"),
         ],
-        ids=["no_tool_name", "no_tool_input", "null_tool_input"],
+        ids=["null_event", "no_tool_name", "no_tool_input", "null_tool_input"],
     )
     def test_raises_error_for_malformed_event(
         self, block_env_files, load_event, event, error, message
@@ -157,6 +165,7 @@ class TestNamesEnvFile:
             pytest.param("", False, id="empty"),
             pytest.param("README.md", False, id="other_file"),
             pytest.param("env", False, id="name_without_dot"),
+            pytest.param("env.py", False, id="name_without_dot_and_suffix"),
             pytest.param("$env:PATH", False, id="powershell_variable"),
             pytest.param("venv.zip", False, id="name_ending_in_env"),
             pytest.param("process.env.HOME", False, id="env_in_the_middle"),
@@ -168,14 +177,11 @@ class TestNamesEnvFile:
             pytest.param(".env.?", True, id="suffix_question_mark"),
             pytest.param(".env.[lp]*", True, id="suffix_character_set"),
             pytest.param("*.env.local", True, id="star_before_suffix"),
-            pytest.param("?.env.local", True, id="question_mark_before_suffix"),
             pytest.param("??.env.local", True, id="two_question_marks_before_suffix"),
             pytest.param(".env.{local,prod}", True, id="suffixes_in_braces"),
             pytest.param(".env", True, id="base_name"),
             pytest.param(".env.", True, id="trailing_dot"),
-            pytest.param(".env..", True, id="two_trailing_dots"),
             pytest.param("prod.env", True, id="prefix"),
-            pytest.param("prod.env.", True, id="prefix_and_trailing_dot"),
             pytest.param("prod.env..", True, id="prefix_and_two_trailing_dots"),
             pytest.param("my-app.prod.env", True, id="prefix_with_hyphen_and_dot"),
             pytest.param("*.env", True, id="star_prefix"),
@@ -186,11 +192,16 @@ class TestNamesEnvFile:
             pytest.param("*.{env}", True, id="only_extension_in_braces"),
             pytest.param("*.{env,json}", True, id="first_extension_in_braces"),
             pytest.param("*.{json,env}", True, id="last_extension_in_braces"),
-            pytest.param("*.{json,env,md}", True, id="middle_extension_in_braces"),
+            pytest.param("*.{json,md,env,txt}", True, id="middle_extension_in_braces"),
             pytest.param("prod.{env,json}", True, id="prefix_before_braces"),
+            pytest.param(".{env,gitignore}", True, id="nothing_before_braces"),
             pytest.param("*.{env.local,json}", True, id="suffix_first_in_braces"),
             pytest.param("*.{json,env.*}", True, id="suffix_star_last_in_braces"),
             pytest.param("*.{json,env*}", True, id="star_after_extension_in_braces"),
+            pytest.param("*.{json,env?local}", True, id="question_mark_after_extension_in_braces"),
+            pytest.param(
+                "*.{json,env[.]local}", True, id="character_set_after_extension_in_braces"
+            ),
             pytest.param("*.{env.example,json}", False, id="template_first_in_braces"),
             pytest.param(
                 "*.{json,env.local.example}", False, id="template_with_two_suffixes_in_braces"
@@ -200,46 +211,63 @@ class TestNamesEnvFile:
             ),
             pytest.param("*.{env.local,env.example}", True, id="template_after_env_file_in_braces"),
             pytest.param(
-                "*.{env,env.local.example}", True, id="template_with_two_suffixes_after_env_file"
+                "*.{env,env.local.dist,json}", True, id="template_with_two_suffixes_after_env_file"
+            ),
+            pytest.param(
+                "*.{env.example.local,json}", True, id="template_suffix_in_the_middle_in_braces"
+            ),
+            pytest.param(
+                "*.{env.my-example,json}", True, id="template_suffix_without_dot_in_braces"
             ),
             pytest.param("*.{json,md}", False, id="other_extensions_in_braces"),
             pytest.param("*.{environment,json}", False, id="longer_extension_first_in_braces"),
             pytest.param("*.{json,dotenv}", False, id="longer_extension_last_in_braces"),
+            pytest.param("*.{json,dot{file,env}}", False, id="longer_extension_in_nested_braces"),
+            pytest.param("{app.{js,ts},env}", False, id="name_without_dot_after_nested_braces"),
+            pytest.param("import app.{\n  db,env}", False, id="braces_over_several_lines"),
             pytest.param("src/{env,config}", False, id="names_without_dot_in_braces"),
             pytest.param("{.env,README.md}", True, id="first_name_in_braces"),
             pytest.param("{README.md,.env}", True, id="last_name_in_braces"),
             pytest.param("config/.env", True, id="after_slash"),
             pytest.param("C:\\project\\.env", True, id="after_backslash"),
+            pytest.param("C:\\project\\.env.local", True, id="suffix_after_backslash"),
+            pytest.param("dir src\\ .env.local", True, id="after_folder_ending_in_backslash"),
             pytest.param("**/*.env", True, id="in_any_folder"),
             pytest.param("cat '.env'", True, id="in_quotes"),
             pytest.param("cat <.env;", True, id="between_shell_symbols"),
+            pytest.param("cat .env$SUFFIX", True, id="before_shell_variable"),
+            pytest.param("cp .env backup/copy", True, id="before_another_path"),
             pytest.param("ls\ncat .env\nls", True, id="on_its_own_line"),
             pytest.param("cat .env\\\n | sort", True, id="before_continued_line"),
             pytest.param(
                 "cat .env\\\r\n | sort", True, id="before_continued_line_with_windows_ending"
             ),
-            pytest.param("cat .en\\\nv", True, id="split_over_two_lines"),
+            pytest.param("cat .e\\\nn\\\nv", True, id="split_over_three_lines"),
             pytest.param("cat .env\\\n.example", False, id="template_split_over_two_lines"),
             pytest.param(" .env ", True, id="between_spaces"),
             pytest.param(".venv", False, id="virtual_environment"),
             pytest.param(".environment", False, id="longer_name"),
+            pytest.param(".env-cmdrc", False, id="longer_name_with_hyphen"),
             pytest.param(".env/bin/activate", False, id="folder_with_slash"),
             pytest.param(".env\\Scripts\\activate", False, id="folder_with_backslash"),
             pytest.param(".env.d/settings", False, id="folder_with_suffix"),
+            pytest.param(".env*/settings", False, id="folder_with_star"),
             pytest.param("old.env/.env", True, id="inside_folder_with_similar_name"),
             pytest.param(".ENV", True, id="upper_case"),
             pytest.param("PROD.Env", True, id="mixed_case"),
             pytest.param(".env.example", False, id="example_template"),
             pytest.param(".env.example.", False, id="template_and_trailing_dot"),
+            pytest.param(".env.example..", False, id="template_and_two_trailing_dots"),
             pytest.param(".env.sample", False, id="sample_template"),
             pytest.param(".env.template", False, id="template_template"),
             pytest.param(".env.dist", False, id="dist_template"),
-            pytest.param(".env.local.example", False, id="template_with_two_suffixes"),
             pytest.param(".env.my-app.example", False, id="template_with_hyphen"),
-            pytest.param(".env.[lp]*.example", False, id="template_with_character_set"),
+            pytest.param(".env.été.example", False, id="template_with_accents"),
+            pytest.param(".env.[lp]?*.example", False, id="template_with_wildcards"),
             pytest.param(".ENV.Example", False, id="template_in_mixed_case"),
             pytest.param(".env.example.local", True, id="template_suffix_in_the_middle"),
             pytest.param(".env.examples", True, id="longer_than_template_suffix"),
+            pytest.param(".env.example*", True, id="template_before_star"),
             pytest.param(".env.sample .env.example", False, id="two_templates"),
             pytest.param(".env.example .env", True, id="template_first"),
             pytest.param(".env .env.example", True, id="template_last"),

@@ -1,7 +1,6 @@
-import contextlib
 import tempfile
-from pathlib import Path, PurePath
-from unittest.mock import Mock
+from pathlib import Path, PurePosixPath
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -30,9 +29,16 @@ def marker_folder(mocker):
 class TestMain:
     @pytest.fixture(autouse=True)
     def json(self, marker_folder, mocker):
-        json = mocker.patch.object(wait_for_reviewers, "json")
-        json.load.return_value = {"agent_id": "a1"}
-        return json
+        return mocker.patch.object(wait_for_reviewers, "json")
+
+    @pytest.fixture
+    def calls(self, delete_old_markers, get_marker, marker_folder, wait):
+        calls = Mock()
+        calls.attach_mock(marker_folder.mkdir, "mkdir")
+        calls.attach_mock(get_marker.return_value.touch, "touch")
+        calls.attach_mock(delete_old_markers, "delete_old_markers")
+        calls.attach_mock(wait, "wait")
+        return calls
 
     @pytest.fixture
     def delete_old_markers(self, mocker):
@@ -47,11 +53,13 @@ class TestMain:
         return mocker.patch.object(wait_for_reviewers, "_wait_for_reviewers", return_value=None)
 
     @pytest.fixture
-    def record_mode(self, delete_old_markers, get_marker, mocker):
+    def record_mode(self, delete_old_markers, get_marker, json, mocker):
+        json.load.return_value = {"agent_id": "a1"}
         mocker.patch.object(wait_for_reviewers, "sys", argv=["hook", "record"])
 
     @pytest.fixture
-    def wait_mode(self, running_reviewers, wait, mocker):
+    def wait_mode(self, json, running_reviewers, wait, mocker):
+        json.load.return_value = {"session_id": "s1"}
         mocker.patch.object(wait_for_reviewers, "sys", argv=["hook", "wait", "1800"])
 
     @pytest.mark.usefixtures("record_mode")
@@ -65,34 +73,37 @@ class TestMain:
         with pytest.raises(ValueError, match="not JSON"):
             wait_for_reviewers.main()
 
-    @pytest.mark.parametrize("mode", ["record_mode", "wait_mode"], ids=["record", "wait"])
-    def test_calls_mkdir_with_exist_ok(self, marker_folder, request, mode):
-        request.getfixturevalue(mode)
-        wait_for_reviewers.main()
-        marker_folder.mkdir.assert_called_once_with(exist_ok=True)
-
     @pytest.mark.usefixtures("record_mode")
-    def test_touches_marker_before_deleting_old_markers(self, delete_old_markers, get_marker):
+    def test_calls_mkdir_then_touch_then_delete_old_markers_when_recording(self, calls):
         """A failure while deleting must not lose the marker the main reviewer is waiting for."""
-        delete_old_markers.side_effect = PermissionError
-        with contextlib.suppress(PermissionError):
-            wait_for_reviewers.main()
-        get_marker.return_value.touch.assert_called_once_with()
-
-    @pytest.mark.usefixtures("record_mode")
-    def test_calls_delete_old_markers_when_recording(self, delete_old_markers):
         wait_for_reviewers.main()
-        delete_old_markers.assert_called_once_with()
+        assert calls.mock_calls == [
+            call.mkdir(exist_ok=True),
+            call.touch(),
+            call.delete_old_markers(),
+        ]
+
+    @pytest.mark.usefixtures("wait_mode")
+    def test_calls_only_mkdir_then_wait_for_reviewers_when_waiting(self, calls, running_reviewers):
+        """The main reviewer must not be recorded, as it may have no agent id."""
+        wait_for_reviewers.main()
+        assert calls.mock_calls == [
+            call.mkdir(exist_ok=True),
+            call.wait(running_reviewers.return_value, 1800),
+        ]
+
+    @pytest.mark.parametrize("name", ["mkdir", "touch"])
+    @pytest.mark.usefixtures("record_mode")
+    def test_propagates_error_from_mkdir_and_touch(self, calls, name):
+        """A hidden failure would leave the main reviewer waiting until its time runs out."""
+        getattr(calls, name).side_effect = OSError("disk full")
+        with pytest.raises(OSError, match="disk full"):
+            wait_for_reviewers.main()
 
     @pytest.mark.usefixtures("record_mode")
     def test_calls_marker_with_agent_id_and_finished_when_recording(self, get_marker):
         wait_for_reviewers.main()
         get_marker.assert_called_once_with("a1", "finished")
-
-    @pytest.mark.usefixtures("record_mode")
-    def test_touches_marker_when_recording(self, get_marker):
-        wait_for_reviewers.main()
-        get_marker.return_value.touch.assert_called_once_with()
 
     @pytest.mark.usefixtures("wait_mode")
     def test_calls_running_reviewers_with_event_when_waiting(self, json, running_reviewers):
@@ -101,8 +112,8 @@ class TestMain:
 
     @pytest.mark.parametrize(
         ("argument", "seconds"),
-        [("0", 0), ("1800", 1800), ("0.5", 0.5)],
-        ids=["zero", "whole_number", "fraction"],
+        [("0", 0), ("0.5", 0.5)],
+        ids=["zero", "fraction"],
     )
     @pytest.mark.usefixtures("wait_mode")
     def test_calls_wait_for_reviewers_with_ids_and_seconds_when_waiting(
@@ -112,6 +123,7 @@ class TestMain:
         wait_for_reviewers.main()
         wait.assert_called_once_with(running_reviewers.return_value, seconds)
 
+    @pytest.mark.doc_example
     @pytest.mark.usefixtures("wait_mode")
     def test_calls_json_dumps_with_block_decision_and_message(self, json, wait):
         wait.return_value = "Carry on"
@@ -151,6 +163,21 @@ class TestDeleteOldMarkers:
         wait_for_reviewers._delete_old_markers()
         assert [marker.unlink.called for marker in markers] == deleted
 
+    @pytest.mark.usefixtures("clock")
+    def test_propagates_error_from_iterdir(self, marker_folder):
+        marker_folder.iterdir.side_effect = PermissionError("folder not readable")
+        with pytest.raises(PermissionError, match="folder not readable"):
+            wait_for_reviewers._delete_old_markers()
+
+    @pytest.mark.parametrize("method", ["stat", "unlink"])
+    @pytest.mark.usefixtures("clock")
+    def test_propagates_error_unrelated_to_another_deletion(self, marker_folder, method):
+        marker = build_marker(0)
+        getattr(marker, method).side_effect = OSError("disk error")
+        marker_folder.iterdir.return_value = [marker]
+        with pytest.raises(OSError, match="disk error"):
+            wait_for_reviewers._delete_old_markers()
+
     @pytest.mark.parametrize("error", [FileNotFoundError, PermissionError])
     @pytest.mark.parametrize("method", ["stat", "unlink"])
     @pytest.mark.usefixtures("clock")
@@ -176,35 +203,45 @@ class TestHasFinished:
 
     @pytest.mark.parametrize(
         ("offset", "expected"),
-        [(-11, False), (-10, True), (-9, True), (60, True)],
-        ids=["11_seconds_before", "10_seconds_before", "9_seconds_before", "after"],
+        [(-10.25, False), (-10, True), (-9, True), (60, True)],
+        ids=["just_over_10_seconds_before", "10_seconds_before", "9_seconds_before", "after"],
     )
     def test_returns_whether_marker_is_recent_or_newer_than_the_wait(
         self, get_marker, offset, expected
     ):
-        get_marker.return_value = build_marker(START + offset)
-        assert wait_for_reviewers._has_finished("a1", START) is expected
+        """The wait starts partway through a second, to catch times cut to whole seconds."""
+        waiting_since = START + 0.5
+        get_marker.return_value = build_marker(waiting_since + offset)
+        assert wait_for_reviewers._has_finished("a1", waiting_since) is expected
 
 
 class TestMarker:
-    @pytest.mark.parametrize("state", ["finished", "timed_out"])
-    def test_returns_path_in_marker_folder_named_after_agent_and_state(self, mocker, state):
-        mocker.patch.object(wait_for_reviewers, "MARKER_FOLDER", PurePath("markers"))
-        assert wait_for_reviewers._marker("a1", state) == PurePath("markers", f"a1.{state}")
-
     def test_returns_path_in_folder_in_system_temp_folder(self):
         marker = wait_for_reviewers._marker("a1", "finished")
         assert marker.parent == Path(tempfile.gettempdir(), "claude_reviewer_markers")
 
+    @pytest.mark.parametrize(
+        ("agent_id", "state", "name"),
+        [
+            ("a1", "finished", "a1.finished"),
+            ("a1", "timed_out", "a1.timed_out"),
+            (" Agent.2 ", "finished", " Agent.2 .finished"),
+        ],
+        ids=["finished", "timed_out", "id_with_capital_dot_and_spaces"],
+    )
+    def test_returns_path_in_marker_folder_named_after_agent_and_state(
+        self, mocker, agent_id, state, name
+    ):
+        mocker.patch.object(wait_for_reviewers, "MARKER_FOLDER", PurePosixPath("markers"))
+        assert wait_for_reviewers._marker(agent_id, state) == PurePosixPath("markers", name)
+
 
 class TestRunningReviewers:
     @pytest.fixture(autouse=True)
-    def timed_out(self, get_marker):
-        timed_out = set()
-        get_marker.side_effect = lambda agent_id, state: Mock(
-            exists=lambda: agent_id in timed_out and state == "timed_out"
-        )
-        return timed_out
+    def markers(self, get_marker):
+        markers = set()
+        get_marker.side_effect = lambda *key: Mock(exists=lambda: key in markers)
+        return markers
 
     @pytest.mark.parametrize(
         ("event", "expected"),
@@ -217,14 +254,38 @@ class TestRunningReviewers:
                 {"background_tasks": [build_reviewer_task("a1"), build_reviewer_task("a2")]},
                 {"a1", "a2"},
             ),
-            ({"background_tasks": [SHELL_TASK]}, set()),
             ({"background_tasks": [build_reviewer_task("a1", agent_type="Explore")]}, set()),
-            ({"background_tasks": [build_reviewer_task("a1", status="completed")]}, set()),
+            (
+                {
+                    "background_tasks": [
+                        build_reviewer_task("a1", agent_type="my-test-class-reviewer")
+                    ]
+                },
+                set(),
+            ),
+            (
+                {
+                    "background_tasks": [
+                        build_reviewer_task("a1", agent_type="test-class-reviewer-2")
+                    ]
+                },
+                set(),
+            ),
+            ({"background_tasks": [build_reviewer_task("a1", status="failed")]}, set()),
             (
                 {"background_tasks": [{"id": "a1", "agent_type": "test-class-reviewer"}]},
                 set(),
             ),
-            ({"background_tasks": [SHELL_TASK, build_reviewer_task("a1")]}, {"a1"}),
+            (
+                {
+                    "background_tasks": [
+                        SHELL_TASK,
+                        build_reviewer_task("a1", status="completed"),
+                        build_reviewer_task("a2"),
+                    ]
+                },
+                {"a2"},
+            ),
         ],
         ids=[
             "no_task_list",
@@ -232,18 +293,20 @@ class TestRunningReviewers:
             "no_tasks",
             "one_reviewer",
             "several_reviewers",
-            "task_without_agent_type",
             "other_agent_type",
-            "finished_reviewer",
+            "agent_type_with_prefix",
+            "agent_type_with_suffix",
+            "failed_reviewer",
             "reviewer_without_status",
-            "reviewer_after_other_task",
+            "reviewer_after_skipped_tasks",
         ],
     )
     def test_returns_ids_of_reviewers_still_running(self, event, expected):
         assert wait_for_reviewers._running_reviewers(event) == expected
 
-    def test_leaves_out_reviewers_with_timed_out_marker(self, timed_out):
-        timed_out.add("a1")
+    def test_leaves_out_only_reviewers_with_timed_out_marker(self, markers):
+        """A reviewer woken again still has the finished marker from its last run."""
+        markers.update({("a1", "timed_out"), ("a2", "finished")})
         tasks = [build_reviewer_task("a1"), build_reviewer_task("a2")]
         assert wait_for_reviewers._running_reviewers({"background_tasks": tasks}) == {"a2"}
 
@@ -270,6 +333,14 @@ class TestWaitForReviewers:
     def test_returns_none_when_there_are_no_reviewers(self):
         assert wait_for_reviewers._wait_for_reviewers(set(), 5) is None
 
+    def test_calls_has_finished_only_once_when_one_check_uses_up_the_time(
+        self, clock, has_finished
+    ):
+        """The limit is on the time that passes, not on the number of checks."""
+        has_finished.side_effect = lambda *_: clock.sleep(10)
+        wait_for_reviewers._wait_for_reviewers({"a1"}, 5)
+        has_finished.assert_called_once_with("a1", START)
+
     def test_calls_has_finished_with_start_of_wait_every_time(self, has_finished):
         wait_for_reviewers._wait_for_reviewers({"a1"}, 2)
         assert [call.args for call in has_finished.call_args_list] == [("a1", START)] * 3
@@ -281,6 +352,7 @@ class TestWaitForReviewers:
         wait_for_reviewers._wait_for_reviewers({"a1", "a2"}, 5)
         assert [call.args[0] for call in has_finished.call_args_list].count("a1") == 1
 
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("max_seconds", "waited"),
         [(0, 0), (5, 5), (0.5, 1)],
@@ -295,6 +367,18 @@ class TestWaitForReviewers:
         wait_for_reviewers._wait_for_reviewers({"a1", "a2", "a3"}, 5)
         touched = {key for key, marker in markers.items() if marker.touch.called}
         assert touched == {("a2", "timed_out"), ("a3", "timed_out")}
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize("finish_after", [0, 10], ids=["finished", "timed_out"])
+    @pytest.mark.parametrize(
+        "instruction", ["(echo ok)", "carry on"], ids=["run_a_command", "carry_on"]
+    )
+    def test_returns_message_that_says_to_receive_reports_and_carry_on(
+        self, finish_times, finish_after, instruction
+    ):
+        finish_times.update(a1=START + finish_after)
+        result = wait_for_reviewers._wait_for_reviewers({"a1"}, 5)
+        assert instruction in str(result)
 
     @pytest.mark.parametrize(
         ("agent_ids", "expected"),
@@ -312,9 +396,9 @@ class TestWaitForReviewers:
         assert f"won't be waited for again: {expected}." in str(result)
 
     def test_sleeps_one_second_between_checks(self, clock, finish_times, mocker):
-        finish_times.update(a1=START + 3)
+        finish_times.update(a1=START + 3, a2=START + 3)
         sleep = mocker.spy(clock, "sleep")
-        wait_for_reviewers._wait_for_reviewers({"a1"}, 5)
+        wait_for_reviewers._wait_for_reviewers({"a1", "a2"}, 5)
         assert [call.args for call in sleep.call_args_list] == [(1,)] * 3
 
     @pytest.mark.doc_example

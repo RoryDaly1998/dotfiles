@@ -17,7 +17,7 @@ def add_marker(marker_folder):
     def add(name, age):
         marker_folder.mkdir(exist_ok=True)
         (marker_folder / name).touch()
-        os.utime(marker_folder / name, (START - age, START - age))
+        os.utime(marker_folder / name, (START, START - age))
 
     return add
 
@@ -60,14 +60,12 @@ def wait(run_main, capsys):
 
 
 class TestMainRecord:
-    def test_leaves_marker_in_new_folder(self, record, marker_folder):
+    def test_leaves_one_marker_for_each_reviewer_in_new_folder(self, record, marker_folder):
+        """An id with a dot in it must not be cut short, or two reviewers could share a marker."""
         record("a1")
-        assert [marker.name for marker in marker_folder.iterdir()] == ["a1.finished"]
-
-    def test_leaves_one_marker_for_each_reviewer(self, record, marker_folder):
-        record("a1")
-        record("a2")
-        assert {marker.name for marker in marker_folder.iterdir()} == {"a1.finished", "a2.finished"}
+        record("a1.2")
+        names = {marker.name for marker in marker_folder.iterdir()}
+        assert names == {"a1.finished", "a1.2.finished"}
 
     def test_leaves_marker_when_old_markers_cannot_be_deleted(self, record, marker_folder, mocker):
         """Without its marker, the main reviewer would wait for this one until the time runs out."""
@@ -91,9 +89,16 @@ class TestMainRecord:
             ("old.finished", 86_399, True),
             ("old.finished", 86_400, True),
             ("old.finished", 86_401, False),
+            ("a1.timed_out", 86_400, True),
             ("old.timed_out", 86_401, False),
         ],
-        ids=["just_under_a_day", "exactly_a_day", "just_over_a_day", "timed_out"],
+        ids=[
+            "just_under_a_day",
+            "exactly_a_day",
+            "just_over_a_day",
+            "timed_out_exactly_a_day",
+            "timed_out_just_over_a_day",
+        ],
     )
     def test_deletes_only_markers_older_than_a_day(
         self, record, add_marker, marker_folder, name, age, kept
@@ -110,24 +115,21 @@ class TestMainRecord:
         record("a1")
         assert len(list(marker_folder.iterdir())) == 11
 
-    def test_deletes_next_old_marker_when_one_is_already_gone(
-        self, record, add_marker, marker_folder, mocker
+    @pytest.mark.parametrize("method", ["stat", "unlink"])
+    @pytest.mark.parametrize(
+        "error", [FileNotFoundError, PermissionError], ids=["already_deleted", "being_deleted"]
+    )
+    def test_deletes_every_other_old_marker_when_one_raises_an_error(
+        self, record, add_marker, marker_folder, mocker, method, error
     ):
         """Two reviewers that stop at the same moment both try to delete the same markers."""
-        add_marker("old.finished", 100_000)
-        markers = [marker_folder / "gone.finished", marker_folder / "old.finished"]
-        mocker.patch.object(type(marker_folder), "iterdir", return_value=markers)
+        add_marker("old1.finished", 100_000)
+        add_marker("old2.finished", 100_000)
+        old = [marker_folder / "old1.finished", marker_folder / "old2.finished"]
+        busy = mocker.Mock(**{"stat.return_value.st_mtime": 0, f"{method}.side_effect": error})
+        mocker.patch.object(type(marker_folder), "iterdir", return_value=[old[0], busy, old[1]])
         record("a1")
-        assert not (marker_folder / "old.finished").exists()
-
-    def test_leaves_marker_when_an_old_one_is_being_deleted(
-        self, record, add_marker, marker_folder, mocker
-    ):
-        """Windows reports a file that another process is deleting as a permission error."""
-        add_marker("old.finished", 100_000)
-        mocker.patch.object(type(marker_folder), "unlink", side_effect=PermissionError)
-        record("a1")
-        assert (marker_folder / "a1.finished").exists()
+        assert [marker.exists() for marker in old] == [False, False]
 
 
 class TestMainWaitForNobody:
@@ -139,6 +141,7 @@ class TestMainWaitForNobody:
             {"background_tasks": []},
             {"background_tasks": [SHELL_TASK]},
             {"background_tasks": [build_reviewer_task("a1", agent_type="Explore")]},
+            {"background_tasks": [build_reviewer_task("a1", agent_type="code-reviewer")]},
             {"background_tasks": [build_reviewer_task("a1", status="completed")]},
             {"background_tasks": [build_reviewer_task("a1", status="failed")]},
             {"background_tasks": [{"id": "a1", "agent_type": "test-class-reviewer"}]},
@@ -149,6 +152,7 @@ class TestMainWaitForNobody:
             "no_tasks",
             "shell_command",
             "other_agent",
+            "other_reviewer",
             "finished_reviewer",
             "failed_reviewer",
             "reviewer_without_status",
@@ -157,6 +161,11 @@ class TestMainWaitForNobody:
     def test_prints_nothing_when_no_reviewer_is_running(self, run_main, capsys, event):
         run_main(event, "wait", "1800")
         assert capsys.readouterr().out == ""
+
+    def test_does_not_sleep_when_no_reviewer_is_running(self, run_main, clock):
+        tasks = [build_reviewer_task("a1", status="completed"), SHELL_TASK]
+        run_main({"background_tasks": tasks}, "wait", "1800")
+        assert clock.now == START
 
 
 class TestMainWait:
@@ -182,6 +191,14 @@ class TestMainWait:
         run_main({"background_tasks": [SHELL_TASK, build_reviewer_task("a1")]}, "wait", "1800")
         assert clock.now == START + 3
 
+    def test_blocks_with_same_message_again_when_finished_reviewer_is_still_listed(
+        self, record, wait
+    ):
+        """Claude Code can still list a reviewer as running just after it stopped."""
+        record("a1")
+        first = wait("a1")
+        assert wait("a1") == first
+
     @pytest.mark.parametrize(
         ("age", "waited"),
         [(9, 0), (10, 0), (11, 5)],
@@ -196,8 +213,30 @@ class TestMainWait:
         wait("a1")
         assert clock.now - START == waited
 
+    def test_stops_waiting_when_reviewer_finished_over_10_seconds_before_the_check(
+        self, wait, add_marker, clock
+    ):
+        """The computer can go to sleep between two checks."""
+        clock.actions = {START + 20: lambda: add_marker("a1.finished", -5)}
+        wait("a1")
+        assert clock.now == START + 20
+
 
 class TestMainTimeOut:
+    @pytest.mark.doc_example
+    def test_blocks_with_message_that_time_ran_out(self, wait):
+        reason = wait_for_reviewers.TIMED_OUT.format(ids="a1")
+        assert wait("a1") == {"decision": "block", "reason": reason}
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "instruction",
+        ["echo ok", "carry on", "say in your report which classes were not fully reviewed"],
+        ids=["receive_reports", "carry_on", "report_classes"],
+    )
+    def test_reason_tells_main_reviewer_how_to_continue(self, wait, instruction):
+        assert instruction in wait("a1")["reason"]
+
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("finishes_after", "message"),
@@ -223,26 +262,31 @@ class TestMainTimeOut:
 
     @pytest.mark.parametrize(
         ("agent_ids", "expected"),
-        [("ab", ": b."), ("abcdefghijkl", ": b, c, d, e, f, g, h, i, j, k, l.")],
+        [("abc", ": c."), ("abcdefghijklm", ": c, d, e, f, g, h, i, j, k, l, m.")],
         ids=["one", "many"],
     )
-    def test_names_only_unfinished_reviewers_in_order(self, record, wait, agent_ids, expected):
+    def test_names_only_unfinished_reviewers_in_order(
+        self, record, wait, clock, agent_ids, expected
+    ):
         record("a")
+        clock.actions = {START + 3: lambda: record("b")}
         assert expected in wait(*agent_ids, seconds="5")["reason"]
 
     def test_does_not_wait_again_for_reviewers_that_timed_out(self, wait):
         wait("a1", "a2", seconds="5")
         assert wait("a1", "a2") == {}
 
+    @pytest.mark.parametrize("starts_after", [3, 0], ids=["before_wait", "during_wait"])
     def test_waits_again_for_reviewer_that_finished_before_another_timed_out(
-        self, record, wait, add_marker, clock
+        self, record, wait, add_marker, clock, starts_after
     ):
-        record("a1")
+        clock.actions = {START + 3: lambda: record("a1")}
+        clock.sleep(starts_after)
         wait("a1", "a2", seconds="5")
         add_marker("a1.finished", 60)
         clock.actions = {clock.now + 3: lambda: record("a1")}
         wait("a1", "a2")
-        assert clock.now == START + 8
+        assert clock.now - START == starts_after + 8
 
 
 class TestMainScript:
@@ -257,6 +301,7 @@ class TestMainScript:
         run_hook({"agent_id": "a1"}, "record")
         assert (tmp_path / "claude_reviewer_markers" / "a1.finished").exists()
 
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("recorded", "message"),
         [("a1", "Every reviewer you were waiting for has finished"), ("a2", "won't be waited for")],
@@ -271,11 +316,17 @@ class TestMainScript:
         ("event", "arguments"),
         [
             ({"agent_id": "a1"}, ["record"]),
+            ({"agent_id": "a1", "last_assistant_message": "“café”"}, ["record"]),
             ({"background_tasks": []}, ["wait", "0"]),
             ({"background_tasks": [build_reviewer_task("a1")]}, ["wait", "0"]),
         ],
-        ids=["record", "wait_for_nobody", "time_out"],
+        ids=["record", "accents_and_curly_quotes", "wait_for_nobody", "time_out"],
     )
     def test_exits_with_code_0(self, run_hook, event, arguments):
         """Claude Code reads the decision to block only when the exit code is 0."""
         assert run_hook(event, *arguments).returncode == 0
+
+    def test_exits_with_code_0_when_reviewer_has_finished(self, run_hook):
+        run_hook({"agent_id": "a1"}, "record")
+        result = run_hook({"background_tasks": [build_reviewer_task("a1")]}, "wait", "0")
+        assert result.returncode == 0
