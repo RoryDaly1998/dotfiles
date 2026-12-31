@@ -142,5 +142,13 @@
   "tests/integration/claude/scripts/test_run_breaks.py::TestMainScript": {
     "last_review": null,
     "skips": []
+  },
+  "tests/profile.Tests.ps1": {
+    "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+    "skips": []
+  },
+  "tests/profile.bats": {
+    "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+    "skips": []
   }
 }
