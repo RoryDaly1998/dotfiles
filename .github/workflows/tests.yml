@@ -64,6 +64,5 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      # The integration tests for run_breaks.py start pytest many times, so they are too slow for CI.
       - name: Run pytest
-        run: uv run --locked pytest --ignore=tests/integration/claude/scripts
+        run: uv run --locked pytest
