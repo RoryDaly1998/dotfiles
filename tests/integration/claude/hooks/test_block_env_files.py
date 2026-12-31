@@ -40,6 +40,7 @@ class TestMainRead:
             pytest.param("/old.env/.env", id="folder_with_similar_name"),
             pytest.param("/project/.env.example.local", id="template_suffix_in_the_middle"),
             pytest.param("/project/.env.redist", id="suffix_ending_like_a_template"),
+            pytest.param("/project/.env.bak", id="backup_suffix"),
             pytest.param("C:\\project\\.env.", id="trailing_dot"),
             pytest.param("C:\\project\\prod.env..", id="prefix_and_two_trailing_dots"),
             pytest.param("C:\\project\\.env::$DATA", id="windows_stream"),
@@ -53,6 +54,7 @@ class TestMainRead:
         [
             pytest.param("/project/README.md", id="other_file"),
             pytest.param("/project/env", id="name_without_dot"),
+            pytest.param("/project/env.ts", id="name_without_dot_and_suffix"),
             pytest.param("/project/venv.zip", id="stem_ending_in_env"),
             pytest.param("/project/.venv", id="virtual_environment_file"),
             pytest.param("/project/.venv/pyvenv.cfg", id="virtual_environment"),
@@ -68,6 +70,7 @@ class TestMainRead:
             pytest.param("/project/.env.my-app.example", id="template_with_hyphen"),
             pytest.param("/project/.env.été.example", id="template_with_accents"),
             pytest.param("/project/.env.example.", id="template_and_trailing_dot"),
+            pytest.param("/project/.env.example..", id="template_and_two_trailing_dots"),
         ],
     )
     def test_returns_0_for_other_file_or_template(self, run_main, path):
@@ -313,6 +316,7 @@ class TestMainCommand:
             pytest.param("Bash", "cat .env{,.local}", id="before_braces"),
             pytest.param("Bash", "docker run --env-file $STAGE.env app", id="prefix_from_variable"),
             pytest.param("Bash", "cat .env$SUFFIX", id="before_variable"),
+            pytest.param("Bash", "cat .env~", id="before_tilde"),
             pytest.param("Bash", "cmd /c type .env%SUFFIX%", id="before_cmd_variable"),
             pytest.param("Bash", "cat .env.$STAGE", id="suffix_from_variable"),
             pytest.param("Bash", "xargs cat <<EOF\n.env\nEOF", id="on_its_own_line"),
@@ -324,6 +328,9 @@ class TestMainCommand:
                 "Bash", "cat .env\\\r\n  | sort", id="before_continued_line_with_windows_ending"
             ),
             pytest.param("Bash", "cat .e\\\nn\\\nv", id="split_over_three_lines"),
+            pytest.param("Bash", "find . -name .env\\* -exec cat {} +", id="before_escaped_star"),
+            pytest.param("Bash", "find . -name .env\\*local", id="before_escaped_star_and_text"),
+            pytest.param("Bash", "find . -name \\*.env", id="after_escaped_star"),
             pytest.param("Bash", 'bash -c "cat \\".env\\""', id="escaped_double_quotes"),
             pytest.param("Bash", "echo $'cat \\'.env\\'' | sh", id="escaped_single_quotes"),
             pytest.param("Bash", 'bash -c "echo \\`cat .env\\`"', id="escaped_backticks"),
@@ -361,7 +368,10 @@ class TestMainCommand:
             ),
             pytest.param("Bash", "source .env/bin/activate", id="folder"),
             pytest.param("Bash", "ls .env*/bin", id="folder_from_wildcard"),
+            pytest.param("Bash", "cat app*.env.local", id="name_and_star_before_suffix"),
             pytest.param("Bash", "diff .env.sample .env.example", id="templates"),
+            pytest.param("Bash", "find . -name .env\\*.example", id="templates_with_escaped_star"),
+            pytest.param("Bash", "grep -r 'process\\.env\\[' src", id="search_for_brackets"),
             pytest.param("PowerShell", ".env\\Scripts\\activate", id="windows_folder"),
             pytest.param("PowerShell", "Get-ChildItem .env\\", id="windows_folder_at_the_end"),
             pytest.param(

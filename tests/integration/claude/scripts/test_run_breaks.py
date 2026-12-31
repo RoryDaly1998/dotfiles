@@ -18,6 +18,17 @@ class TestMainProblems:
         ("item", "message"),
         [
             pytest.param(
+                build_break("bad", file="missing.py"),
+                "bad: missing.py isn't the relative path of a file in",
+                id="file_missing",
+            ),
+            pytest.param(
+                build_break("bad", file="../source.py"),
+                "bad: ../source.py isn't the relative path of a file in",
+                id="file_outside_the_folder",
+            ),
+            pytest.param(build_break("bad", runs=0), "bad: runs must be at least 1", id="no_runs"),
+            pytest.param(
                 build_break("bad", old="missing"),
                 "bad: the old text is in the file 0 times",
                 id="old_text_missing",
@@ -31,6 +42,11 @@ class TestMainProblems:
                 build_break("bad", old="number + 1", new="("),
                 "bad: the broken file isn't valid: '\\(' was never closed",
                 id="invalid_python",
+            ),
+            pytest.param(
+                build_break("bad", old="def add_one(number):\n    ", new=""),
+                "bad: the broken file isn't valid: 'return' outside function",
+                id="python_that_cannot_be_compiled",
             ),
             pytest.param(
                 build_break("bad", file="source.json", old="}", new=""),
@@ -65,6 +81,8 @@ class TestMainProblems:
                 [
                     build_break(),
                     build_break("json", file="source.json"),
+                    build_break("json_type", file="source.json", new="true"),
+                    build_break("several_runs", runs=2),
                     build_break("text_layout", file="source.txt", new="1 "),
                     UNUSABLE_BREAK,
                 ],
@@ -140,6 +158,20 @@ class TestMainProblems:
             run_main(tmp_path, *breaks, arguments=arguments)
 
     @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "path",
+        [
+            pytest.param("{folder}/source.py", id="absolute"),
+            pytest.param("../{folder.name}/source.py", id="through_the_parent"),
+        ],
+    )
+    def test_exits_with_problem_of_other_path_to_a_file_in_the_folder(self, tmp_path, path):
+        """The break would change the original file and not the one in the copy."""
+        item = build_break(file=path.format(folder=tmp_path), new="1")
+        with pytest.raises(SystemExit, match="isn't the relative path of a file in"):
+            run_main(tmp_path, item)
+
+    @pytest.mark.doc_example
     def test_leaves_files_unchanged_when_one_break_is_unusable(self, tmp_path):
         breaks = [build_break(), UNUSABLE_BREAK]
         with contextlib.suppress(SystemExit):
@@ -165,6 +197,11 @@ class TestMainProblems:
                 ["caught_before", "1.5"],
                 "argument processes: invalid int value",
                 id="processes_not_a_whole_number",
+            ),
+            pytest.param(
+                ["caught_before", "0"],
+                "argument processes: must be at least 1",
+                id="no_processes",
             ),
             pytest.param(
                 ["caught_before", "2", "--finl"],

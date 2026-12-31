@@ -15,11 +15,11 @@
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
     "skips": []
   },
-  "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestMarker": {
-    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
-    "skips": ["2026-12-31"]
+  "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestFinishedMarkers": {
+    "last_review": null,
+    "skips": []
   },
-  "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestRunningReviewers": {
+  "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestIsReviewerRunning": {
     "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
     "skips": ["2026-12-31"]
   },

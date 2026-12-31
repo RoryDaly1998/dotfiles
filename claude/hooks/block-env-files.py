@@ -92,8 +92,9 @@ def main() -> int:
 
 def _names_env_file(text: str) -> bool:
     """Return whether the text names an environment file that isn't a template."""
-    # A backslash at the end of a line joins it to the next one in Bash.
-    names = ENV_FILE.findall(re.sub(r"\\\r?\n", "", text))
+    # In Bash, a backslash at the end of a line joins it to the next one, and one before a star
+    # passes the star on to the command, as in find . -name .env\*.
+    names = ENV_FILE.findall(re.sub(r"\\\r?\n|\\+(?=\*)", "", text))
     return any(not name.lower().rstrip(".").endswith(SAFE_SUFFIXES) for name in names)
 
 

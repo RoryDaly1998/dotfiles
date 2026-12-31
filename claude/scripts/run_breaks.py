@@ -98,7 +98,16 @@ def _check_setup(
 
 def _find_problem(item: dict[str, Any], folder: Path) -> str | None:
     """Return what is wrong with a break, or None if it really changes the code."""
-    text = (folder / item["file"]).read_text(encoding="utf-8")
+    path = Path(item["file"])
+
+    # Any other path could lead out of the temporary copies, and the break would change a real file.
+    if path.anchor or ".." in path.parts or not (folder / path).is_file():
+        return f"{item['file']} isn't the relative path of a file in {folder}"
+
+    if item.get("runs", 1) < 1:
+        return "runs must be at least 1"
+
+    text = (folder / path).read_text(encoding="utf-8")
 
     if (count := text.count(item["old"])) != 1:
         return f"the old text is in the file {count} times, not once"
@@ -136,12 +145,18 @@ def _make_workers(root: Path, folder: Path, processes: int) -> queue.SimpleQueue
     return workers
 
 
-def _parse(file: str, text: str) -> object:
-    """Return what the text means, without the layout and comments of Python and JSON files."""
-    if file.endswith(".py"):
-        return ast.dump(ast.parse(text))
+def _parse(file: str, text: str) -> str:
+    """Return what the text means, without the layout and comments of Python and JSON files.
 
-    return json.loads(text) if file.endswith(".json") else text
+    Python is compiled too, because some mistakes, such as a return outside a function, only show
+    then. JSON is turned back into text, because Python counts 1, 1.0 and true as equal.
+    """
+    if file.endswith(".py"):
+        tree = ast.parse(text)
+        compile(tree, file, "exec")
+        return ast.dump(tree)
+
+    return json.dumps(json.loads(text), sort_keys=True) if file.endswith(".json") else text
 
 
 def _parse_arguments() -> argparse.Namespace:
@@ -158,7 +173,12 @@ def _parse_arguments() -> argparse.Namespace:
         help="stop at the first test that catches a break, and try every test in its tree if "
         "its own test file misses it",
     )
-    return parser.parse_args()
+    arguments = parser.parse_args()
+
+    if arguments.processes < 1:
+        parser.error("argument processes: must be at least 1")
+
+    return arguments
 
 
 def _print_results(breaks: list[dict[str, Any]], field: str) -> None:
@@ -191,8 +211,11 @@ def _run_break(
 
         return []
     finally:
-        source.write_bytes(original)
-        workers.put(worker)
+        # Without its worker, another break would wait for ever, and the error would never show.
+        try:
+            source.write_bytes(original)
+        finally:
+            workers.put(worker)
 
 
 def _run_tests(worker: Path, path: str, limit: float | None, stop_at_first: bool) -> list[str]:
@@ -204,7 +227,8 @@ def _run_tests(worker: Path, path: str, limit: float | None, stop_at_first: bool
     """
     folder = Path(tempfile.mkdtemp(dir=worker))
     command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--tb=no", "-rfE"]
-    command += ["--basetemp", str(folder / "temp"), *(["-x"] if stop_at_first else []), path]
+    command += ["--color=no", "--basetemp", str(folder / "temp")]
+    command += [*(["-x"] if stop_at_first else []), path]
     # The user's own pytest options could change the output that is read below.
     environment = os.environ | {"PYTEST_ADDOPTS": "", "PYTHONDONTWRITEBYTECODE": "1"}
 
@@ -227,10 +251,13 @@ def _run_tests(worker: Path, path: str, limit: float | None, stop_at_first: bool
         return []
 
     text = (folder / "output.txt").read_text(encoding="utf-8", errors="replace")
+    # Lines before the summary can look the same, such as the ones that a test logs.
+    summary = text.partition("= short test summary info =")[2]
     # The id can have any text in square brackets, even the " - " that comes before a message.
-    summary = r"^(?:FAILED|ERROR) ([^\[\n]+?(?:\[.*?\])?)(?: - .*)?$"
-    failed = re.findall(summary, text, re.MULTILINE)
-    return failed or [f"exit code {result.returncode}"]
+    line = r"^(?:FAILED|ERROR) ([^\[\n]+?(?:\[.*?\])?)(?: - .*)?$"
+    failed = re.findall(line, summary, re.MULTILINE)
+    # A test that fails and then has an error while it cleans up is listed twice.
+    return list(dict.fromkeys(failed)) or [f"exit code {result.returncode}"]
 
 
 def _stop_processes(text: str) -> None:

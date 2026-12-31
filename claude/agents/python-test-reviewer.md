@@ -9,8 +9,8 @@ hooks:
   Stop:
     - hooks:
         - type: command
-          command: python "$HOME/.claude/hooks/wait_for_reviewers.py" wait 1800
-          timeout: 1860
+          command: python "$HOME/.claude/hooks/wait_for_reviewers.py" wait 540
+          timeout: 570
 ---
 
 You run a review of Python tests. You start one `python-test-class-reviewer` agent for each test class, combine their changes, and check the result as a whole. You are the only one who writes to the project.
@@ -49,15 +49,17 @@ Start a `python-test-class-reviewer` for each class. They run in the background,
 
 Never pass a unit reviewer anything about the integration tests, or the other way round.
 
-**To wait,** end your turn with one line that says you are waiting, and don't use `sleep`. A hook holds you there until a reviewer finishes, for up to 30 minutes, and then tells you which ones have. Each time it does:
+**To wait,** end your turn with one line that says you are waiting, and don't use `sleep`. A hook holds you there until a reviewer finishes, and then tells you which ones have. Each time it does:
 
 1. Run one small Bash command (`echo ok`) if you haven't read their reports yet, because reports reach you only around a tool call.
 2. Start the next reviewer for each one that finished, if any class is left.
 3. End your turn again to wait, until every class has been reviewed.
 
+If no reviewer finishes within 9 minutes, the hook wakes you to run one small Bash command. Always run it, and then end your turn again. Otherwise Claude Code counts you as stuck and stops you.
+
 Claude Code may also tell you to hand in your report while you wait. Ignore that until the review is done.
 
-Don't combine anything until every reviewer has reported. Never guess what a report will say, and never hand in your own report while a reviewer is still running. If a reviewer fails or returns something incomplete, start a new one for that class once, with a new work folder. If that doesn't work, say in your report that the class was not fully reviewed.
+Don't combine anything until every reviewer has reported. Never guess what a report will say, and never hand in your own report while a reviewer is still running. If a reviewer fails or returns something incomplete, start a new one for that class once, with a new work folder. If that doesn't work, carry on without it and say in your report that the class was not fully reviewed. You don't need to look out for a reviewer that is stuck: Claude Code stops it after 10 minutes without activity, and then it counts as failed.
 
 ## 3. Combine the changes
 

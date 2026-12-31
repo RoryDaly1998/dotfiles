@@ -14,6 +14,7 @@ import pytest
 
 from claude.scripts import run_breaks
 from tests.helpers import build_break
+from tests.unit.claude.scripts.helpers import SUMMARY_HEADER
 
 
 @pytest.fixture
@@ -572,6 +573,50 @@ class TestFindProblem:
 
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
+        "file",
+        [
+            pytest.param("missing.py", id="missing"),
+            pytest.param("tests", id="folder"),
+            pytest.param("../outside.py", id="outside"),
+            pytest.param("tests/../source.py", id="inside_through_a_parent"),
+            pytest.param("/source.py", id="from_the_root"),
+            pytest.param("C:source.py", id="drive_without_a_root"),
+        ],
+    )
+    @pytest.mark.usefixtures("parse")
+    def test_returns_that_file_is_not_a_relative_path_in_the_folder(self, tmp_path, file):
+        """The break could otherwise change a real file and not the one in the copy."""
+        folder = tmp_path / "project"
+        (folder / "tests").mkdir(parents=True)
+        for path in [folder / "source.py", tmp_path / "outside.py"]:
+            path.write_text("a = 1", encoding="utf-8")
+        result = run_breaks._find_problem(build_break(file=file), folder)
+        assert result == f"{file} isn't the relative path of a file in {folder}"
+
+    @pytest.mark.doc_example
+    @pytest.mark.usefixtures("parse")
+    def test_returns_that_absolute_path_is_not_relative_even_inside_the_folder(self, tmp_path):
+        """Joined to the copy's path, it would still be the path of the original file."""
+        file = tmp_path / "source.py"
+        file.write_text("a = 1", encoding="utf-8")
+        result = run_breaks._find_problem(build_break(file=str(file)), tmp_path)
+        assert result == f"{file} isn't the relative path of a file in {tmp_path}"
+
+    @pytest.mark.parametrize(
+        ("runs", "expected"),
+        [
+            pytest.param(-1, "runs must be at least 1", id="negative"),
+            pytest.param(0, "runs must be at least 1", id="zero"),
+            pytest.param(1, None, id="one"),
+        ],
+    )
+    def test_returns_that_runs_are_too_few(self, parse, tmp_path, runs, expected):
+        parse.side_effect = ["old", "new"]
+        (tmp_path / "source.py").write_text("a = 1", encoding="utf-8")
+        assert run_breaks._find_problem(build_break(runs=runs), tmp_path) == expected
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
         ("text", "old", "count"),
         [
             pytest.param("a = 2", "1", 0, id="missing"),
@@ -790,6 +835,13 @@ class TestParse:
                 "source.py", "a = '\0'", SyntaxError, "null bytes", id="python_null_character"
             ),
             pytest.param(
+                "source.py",
+                "return 1",
+                SyntaxError,
+                "'return' outside function",
+                id="python_that_cannot_be_compiled",
+            ),
+            pytest.param(
                 "settings.json", "", json.JSONDecodeError, "Expecting value", id="json_empty"
             ),
             pytest.param(
@@ -831,7 +883,12 @@ class TestParse:
                 id="python_indentation",
             ),
             pytest.param("settings.json", '{"a": 1}', '{ "a":1 }', True, id="json_layout"),
+            pytest.param(
+                "settings.json", '{"a": 1, "b": 2}', '{"b": 2, "a": 1}', True, id="json_key_order"
+            ),
             pytest.param("settings.json", '{"a": 1}', '{"a": 2}', False, id="json_value"),
+            pytest.param("settings.json", '{"a": 1}', '{"a": true}', False, id="json_true_for_1"),
+            pytest.param("settings.json", '{"a": 1}', '{"a": 1.0}', False, id="json_decimal"),
             pytest.param(
                 "settings.json", '{"a": "b"}', '{"a": " b"}', False, id="json_space_in_string"
             ),
@@ -872,6 +929,11 @@ class TestParseArguments:
             "final": final,
         }
 
+    def test_returns_one_process(self, mocker):
+        command = ["run_breaks.py", "breaks.json", "project", "caught_before", "1"]
+        mocker.patch.object(sys, "argv", command)
+        assert run_breaks._parse_arguments().processes == 1
+
     @pytest.mark.parametrize(
         ("arguments", "message"),
         [
@@ -890,6 +952,16 @@ class TestParseArguments:
                 ["breaks.json", "project", "caught_before", "2", "--finl"],
                 "unrecognized arguments: --finl",
                 id="unknown_option",
+            ),
+            pytest.param(
+                ["breaks.json", "project", "caught_before", "0"],
+                "argument processes: must be at least 1",
+                id="no_processes",
+            ),
+            pytest.param(
+                ["breaks.json", "project", "caught_before", "-1"],
+                "argument processes: must be at least 1",
+                id="negative_processes",
             ),
         ],
     )
@@ -1113,6 +1185,19 @@ class TestRunBreak:
             run_breaks._run_break(item, workers, 45, False)
         assert put_back == [(worker, "é = 1\r\n".encode())]
 
+    def test_puts_worker_back_when_the_file_cannot_be_restored(self, mocker, item, worker, workers):
+        """Another break would otherwise wait for a worker for ever, and hide the error."""
+        mocker.patch.object(run_breaks.Path, "write_bytes", side_effect=OSError)
+        with contextlib.suppress(OSError):
+            run_breaks._run_break(item, workers, 45, False)
+        assert workers.get_nowait() == worker
+
+    def test_propagates_error_from_write_bytes(self, mocker, item, workers):
+        """The next break would otherwise run with this one still in the file."""
+        mocker.patch.object(run_breaks.Path, "write_bytes", side_effect=OSError("read-only"))
+        with pytest.raises(OSError, match="read-only"):
+            run_breaks._run_break(item, workers, 45, False)
+
 
 class TestRunTests:
     @pytest.fixture(autouse=True)
@@ -1127,6 +1212,17 @@ class TestRunTests:
         fake = Mock(TimeoutExpired=subprocess.TimeoutExpired)
         fake.run.return_value.returncode = 0
         return mocker.patch.object(run_breaks, "subprocess", fake).run
+
+    @pytest.fixture
+    def write_output(self, run):
+        def write(code, output):
+            def fake_run(*_, stdout, **__):
+                stdout.buffer.write(output)
+                return Mock(returncode=code)
+
+            run.side_effect = fake_run
+
+        return write
 
     def test_calls_mkdtemp_in_worker_folder(self, mkdtemp, worker):
         run_breaks._run_tests(worker, "tests/unit", 30, False)
@@ -1143,7 +1239,8 @@ class TestRunTests:
     def test_calls_run_with_pytest_command(self, run, worker, stop_at_first, options):
         run_breaks._run_tests(worker, "tests/unit", 30, stop_at_first)
         command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--tb=no", "-rfE"]
-        command += ["--basetemp", str(worker / "run" / "temp"), *options, "tests/unit"]
+        command += ["--color=no", "--basetemp", str(worker / "run" / "temp")]
+        command += [*options, "tests/unit"]
         assert run.call_args.args == (command,)
 
     def test_calls_run_with_users_environment_without_their_pytest_options(
@@ -1261,30 +1358,41 @@ class TestRunTests:
                 [f"tests/a.py::test_{number}" for number in range(20)],
                 id="many_failed_in_order",
             ),
-            pytest.param(2, b"ERROR tests/a.py\n", ["tests/a.py"], id="file_cannot_load"),
             pytest.param(
-                4,
-                b"ERROR: file or directory not found: tests/a.py\n",
-                ["exit code 4"],
-                id="file_not_found",
+                1,
+                b"FAILED tests/a.py::test_b\nFAILED tests/a.py::test_a\nERROR tests/a.py::test_b\n",
+                ["tests/a.py::test_b", "tests/a.py::test_a"],
+                id="same_test_failed_and_error",
             ),
-            pytest.param(5, b"no tests ran in 0.07s\n", ["exit code 5"], id="no_tests"),
+            pytest.param(2, b"ERROR tests/a.py\n", ["tests/a.py"], id="file_cannot_load"),
             pytest.param(
                 3,
                 b"a test printed FAILED\nit FAILED here\nFAILED \nerror again\n",
                 ["exit code 3"],
-                id="crash_without_summary",
+                id="no_line_with_an_id",
             ),
-            pytest.param(-11, b"", ["exit code -11"], id="stopped_by_signal"),
         ],
     )
-    def test_returns_ids_of_failed_tests_or_exit_code(self, run, worker, code, output, expected):
-        def write_output(*_, stdout, **__):
-            stdout.buffer.write(output)
-            return Mock(returncode=code)
-
-        run.side_effect = write_output
+    def test_returns_each_id_in_the_summary_once_or_exit_code(
+        self, write_output, worker, code, output, expected
+    ):
+        write_output(code, b"FAILED tests/a.py::test_logged\n" + SUMMARY_HEADER + output)
         assert run_breaks._run_tests(worker, "tests/unit", 30, False) == expected
+
+    @pytest.mark.parametrize(
+        ("code", "output"),
+        [
+            pytest.param(
+                4, b"ERROR: file or directory not found: tests/a.py\n", id="file_not_found"
+            ),
+            pytest.param(5, b"no tests ran in 0.07s\n", id="no_tests"),
+            pytest.param(3, b"FAILED tests/a.py::test_logged\n", id="crash"),
+            pytest.param(-11, b"", id="stopped_by_signal"),
+        ],
+    )
+    def test_returns_exit_code_when_there_is_no_summary(self, write_output, worker, code, output):
+        write_output(code, output)
+        assert run_breaks._run_tests(worker, "tests/unit", 30, False) == [f"exit code {code}"]
 
 
 class TestStopProcesses:
@@ -1304,6 +1412,13 @@ class TestStopProcesses:
         mocker.patch.object(run_breaks, "sys", platform=platform)
         run_breaks._stop_processes(text)
         run.assert_called_once_with(["pkill", "-KILL", "-f", text], capture_output=True)
+
+    def test_propagates_error_from_run_when_pkill_is_not_installed(self, run, mocker):
+        """Processes would otherwise be left running without any warning."""
+        mocker.patch.object(run_breaks, "sys", platform="linux")
+        run.side_effect = FileNotFoundError("no pkill")
+        with pytest.raises(FileNotFoundError, match="no pkill"):
+            run_breaks._stop_processes("run_breaks_1")
 
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
@@ -1370,3 +1485,8 @@ class TestTestPaths:
     def test_returns_test_file_then_tree_only_for_final_run(self, item, final, expected):
         """The setup check runs a break of its own, which has no tree."""
         assert run_breaks._test_paths(item, final) == expected
+
+    def test_raises_key_error_when_final_break_has_no_tree(self):
+        """Guessing a tree could run the wrong tests."""
+        with pytest.raises(KeyError, match="tree"):
+            run_breaks._test_paths({"test_file": "tests/unit/test_source.py"}, True)
