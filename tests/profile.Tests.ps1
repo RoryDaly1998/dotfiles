@@ -1140,6 +1140,7 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
             'Zoom.Zoom.EXE'
         )
         $script:hook = '. "$HOME\dotfiles\profile.ps1"'
+        $script:shell = New-Object -ComObject WScript.Shell
         $terminalJson = @'
 {
     "defaultProfile": "{61c54bbd-c2c6-5271-96e7-009a87ff44bf}",
@@ -1194,6 +1195,11 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         Mock Select-String { $PesterBoundParameters.Path = $fakeProfile; Microsoft.PowerShell.Utility\Select-String @PesterBoundParameters }
         Mock Add-Content { Microsoft.PowerShell.Management\Add-Content $fakeProfile $Value }
         Mock git { $log.Add("git $args"); $global:LASTEXITCODE = 0 }
+
+        $fakeShortcut = "$root\shortcut.lnk"
+        $fakeShell = [pscustomobject]@{ RealShell = $script:shell; FakeShortcut = $fakeShortcut; Path = $null }
+        $fakeShell | Add-Member ScriptMethod CreateShortcut { $this.Path = $args[0]; $this.RealShell.CreateShortcut($this.FakeShortcut) }
+        Mock New-Object { $fakeShell } -ParameterFilter { $ComObject -eq 'WScript.Shell' }
 
         $copy = Copy-Profile
         Set-Content "$copy\apps\winget.txt" $script:apps
@@ -1438,6 +1444,21 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
         $script:terminalSettings | Should -Not -Exist
     }
 
+    It 'creates the Windows Terminal shortcut in the Start menu' {
+        dot-setup-computer 6>$null
+        $fakeShell.Path | Should -BeExactly ([Environment]::GetFolderPath('Programs') + '\Windows Terminal.lnk')
+    }
+
+    It 'makes the shortcut open Windows Terminal' {
+        dot-setup-computer 6>$null
+        $script:shell.CreateShortcut($fakeShortcut).TargetPath | Should -BeLike "*\$(Split-Path $root -Leaf)\Local\Microsoft\WindowsApps\wt.exe"
+    }
+
+    It 'gives the shortcut the key Ctrl+Alt+T' {
+        dot-setup-computer 6>$null
+        $script:shell.CreateShortcut($fakeShortcut).Hotkey | Should -BeExactly 'Alt+Ctrl+T'
+    }
+
     It 'runs dot-setup-claude just before dot-setup-vscode' {
         dot-setup-computer 6>$null
         ($log | Select-Object -Last 3 | Select-Object -First 2) -join '|' | Should -BeExactly 'dot-setup-claude|dot-setup-vscode'
@@ -1502,6 +1523,7 @@ Describe 'dot-setup-computer' -Skip:($env:GITHUB_ACTIONS -ne 'true') {
                 '-> Installing PowerShell module PSScriptAnalyzer for PowerShell 5.1 and 7...'
                 '-> Loading this profile in PowerShell 7...'
                 '-> Making PowerShell 7 the default in Windows Terminal...'
+                '-> Making Ctrl+Alt+T open Windows Terminal...'
                 '-> Making main the default branch name for new git repos...'
             ) -join "`n")
     }

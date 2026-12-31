@@ -350,6 +350,9 @@ if (Windows) {
 - leaves the rest of the Windows Terminal settings unchanged
 - prints the yellow "Windows Terminal settings not found" message when its settings file doesn't exist
 - does not create a Windows Terminal settings file when it doesn't exist
+- creates the `Windows Terminal.lnk` shortcut in the Start menu's `Programs` folder
+- makes the shortcut open Windows Terminal, `%LOCALAPPDATA%\Microsoft\WindowsApps\wt.exe`
+- gives the shortcut the key `Ctrl+Alt+T`
 
 }
 

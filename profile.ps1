@@ -267,6 +267,12 @@ function dot-setup-computer {
         Write-Host "-> Windows Terminal settings not found: open Windows Terminal once, then run dot-setup-computer again to make PowerShell 7 the default." -ForegroundColor Yellow
     }
 
+    Write-Host "-> Making Ctrl+Alt+T open Windows Terminal..." -ForegroundColor Cyan
+    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Programs') + '\Windows Terminal.lnk')
+    $shortcut.TargetPath = "$env:LOCALAPPDATA\Microsoft\WindowsApps\wt.exe"
+    $shortcut.Hotkey = 'Ctrl+Alt+T'
+    $shortcut.Save()
+
     dot-setup-claude
     dot-setup-vscode
 
