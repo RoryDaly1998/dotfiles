@@ -4,6 +4,7 @@ import sys
 import pytest
 
 from claude.scripts import run_breaks
+from tests.helpers import build_break
 
 ######################################
 ### HELPERS FOR test_run_breaks.py ###
@@ -13,13 +14,21 @@ from claude.scripts import run_breaks
 ### HELPERS FOR TestMainProblems ###
 
 
-def run_main(folder, *breaks):
-    source = "def add_one(number):\n    return number + 1\n"
-    (folder / "source.py").write_text(source, encoding="utf-8")
+def run_main(folder, *breaks, arguments=("caught_before", "2")):
+    for name, text in SOURCES.items():
+        (folder / name).write_text(text, encoding="utf-8")
+
     path = folder / "breaks.json"
-    path.write_text(json.dumps(breaks), encoding="utf-8")
+    path.write_text(json.dumps(breaks, ensure_ascii=False), encoding="utf-8")
 
     with pytest.MonkeyPatch.context() as patch:
-        command = ["run_breaks.py", str(path), str(folder), "caught_before", "2"]
-        patch.setattr(sys, "argv", command)
+        patch.setattr(sys, "argv", ["run_breaks.py", str(path), str(folder), *arguments])
         run_breaks.main()
+
+
+SOURCES = {
+    "source.json": '{"number": 1}',
+    "source.py": "def add_one(number):\n    return number + 1\n",
+    "source.txt": "café 1",
+}
+UNUSABLE_BREAK = build_break("bad", new="1")

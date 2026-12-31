@@ -5,8 +5,10 @@ import os
 import queue
 import subprocess
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import Mock, call
+from unittest.mock import ANY, Mock, call
 
 import pytest
 
@@ -43,7 +45,7 @@ class TestMain:
             names=[],
             final=False,
         )
-        breaks = [build_break("first"), build_break("second", new="é")]
+        breaks = [build_break("first"), build_break("second")]
         arguments.breaks.write_text(json.dumps(breaks), encoding="utf-8")
         mocker.patch.object(run_breaks, "_parse_arguments", return_value=arguments)
         return arguments
@@ -80,13 +82,28 @@ class TestMain:
 
     @pytest.fixture(autouse=True)
     def set_up(self, mkdtemp, stop_processes):
-        mkdtemp.return_value = "run_breaks_1"
+        mkdtemp.return_value = "temp/run_breaks_1"
+
+    @pytest.mark.parametrize("method", ["read_text", "write_text"])
+    def test_calls_read_text_and_write_text_with_encoding(self, arguments, method):
+        """Python older than 3.15 can use another encoding by default, such as cp1252 on Windows."""
+        arguments.breaks = Mock(wraps=arguments.breaks)
+        run_breaks.main()
+        assert getattr(arguments.breaks, method).call_args.kwargs["encoding"] == "utf-8"
 
     @pytest.mark.parametrize(
         ("names", "chosen"),
         [
-            pytest.param([], ["first", "second"], id="no_names"),
-            pytest.param(["second"], ["second"], id="one_name"),
+            pytest.param([], ["first", "second"], id="no_names", marks=pytest.mark.doc_example),
+            pytest.param(["second"], ["second"], id="one_name", marks=pytest.mark.doc_example),
+            pytest.param(
+                ["first", "second"],
+                ["first", "second"],
+                id="several_names",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(["second", "second"], ["second"], id="repeated_name"),
+            pytest.param(["sec", "first_2", "FIRST"], [], id="similar_names"),
         ],
     )
     def test_calls_find_problems_with_every_break_and_the_chosen_ones(
@@ -94,7 +111,7 @@ class TestMain:
     ):
         arguments.names = names
         run_breaks.main()
-        breaks, picked, *_ = find_problems.call_args_list[0].args
+        breaks, picked, *_ = find_problems.call_args.args
         assert ([b["name"] for b in breaks], [b["name"] for b in picked]) == (
             ["first", "second"],
             chosen,
@@ -105,7 +122,8 @@ class TestMain:
         run_breaks.main()
         assert find_problems.call_args.args[2:] == (["second"], Path("project"))
 
-    def test_exits_with_every_problem(self, arguments, find_problems):
+    @pytest.mark.usefixtures("arguments")
+    def test_exits_with_every_problem(self, find_problems):
         find_problems.return_value = ["problem 1", "problem 2"]
         with pytest.raises(SystemExit, match="Nothing was run(.|\n)*problem 1\nproblem 2"):
             run_breaks.main()
@@ -119,9 +137,31 @@ class TestMain:
         mkdtemp.assert_not_called()
 
     @pytest.mark.usefixtures("arguments")
+    def test_calls_mkdtemp_with_prefix(self, mkdtemp):
+        run_breaks.main()
+        mkdtemp.assert_called_once_with(prefix="run_breaks_")
+
+    @pytest.mark.doc_example
+    @pytest.mark.usefixtures("arguments")
     def test_calls_make_workers_with_temp_folder_project_and_processes(self, make_workers):
         run_breaks.main()
-        make_workers.assert_called_once_with(Path("run_breaks_1"), Path("project"), 2)
+        make_workers.assert_called_once_with(Path("temp/run_breaks_1"), Path("project"), 2)
+
+    @pytest.mark.parametrize(
+        ("name", "error"),
+        [
+            pytest.param("_make_workers", OSError, id="make_workers"),
+            pytest.param(
+                "_check_setup", SystemExit, id="check_setup", marks=pytest.mark.doc_example
+            ),
+            pytest.param("_run_break", OSError, id="run_break"),
+        ],
+    )
+    @pytest.mark.usefixtures("arguments")
+    def test_propagates_errors_from_the_functions_it_calls(self, mocker, name, error):
+        mocker.patch.object(run_breaks, name, side_effect=error("went wrong"))
+        with pytest.raises(error, match="went wrong"):
+            run_breaks.main()
 
     @pytest.mark.parametrize(
         "final", [pytest.param(False, id="normal"), pytest.param(True, id="final")]
@@ -130,12 +170,12 @@ class TestMain:
         self, arguments, check_setup, make_workers, final
     ):
         arguments.names, arguments.final = ["first"], final
-        names = []
-        check_setup.side_effect = lambda chosen, *rest: names.extend(
-            [[b["name"] for b in chosen], *rest]
-        )
         run_breaks.main()
-        assert names == [["first"], make_workers.return_value, final]
+        chosen, *rest = check_setup.call_args.args
+        assert ([b["name"] for b in chosen], rest) == (
+            ["first"],
+            [make_workers.return_value, final],
+        )
 
     @pytest.mark.parametrize(
         "final", [pytest.param(False, id="normal"), pytest.param(True, id="final")]
@@ -151,47 +191,114 @@ class TestMain:
             "final": final,
         }
 
+    @pytest.mark.usefixtures("arguments")
+    def test_calls_thread_pool_executor_with_processes(self, mocker):
+        pool = mocker.patch.object(run_breaks, "ThreadPoolExecutor", wraps=ThreadPoolExecutor)
+        run_breaks.main()
+        pool.assert_called_once_with(2)
+
+    def test_saves_each_result_in_its_break_when_a_later_one_finishes_first(
+        self, arguments, run_break
+    ):
+        """Breaks run at the same time, so they can finish in any order."""
+        finished = threading.Event()
+        results = {"first": lambda: finished.wait(10), "second": finished.set}
+        run_break.side_effect = lambda item, **_: [results[item["name"]]()]
+        run_breaks.main()
+        saved = json.loads(arguments.breaks.read_text(encoding="utf-8"))
+        assert [b["caught_after"] for b in saved] == [[True], [None]]
+
     @pytest.mark.doc_example
-    @pytest.mark.parametrize("field", ["caught_before", "caught_after"])
-    def test_saves_results_only_in_the_field_of_chosen_breaks(self, arguments, field):
+    @pytest.mark.parametrize(
+        ("field", "earlier"),
+        [
+            pytest.param("caught_before", {}, id="caught_before"),
+            pytest.param(
+                "caught_after",
+                {"caught_before": ["old"], "caught_after": ["old"]},
+                id="caught_after_again",
+            ),
+        ],
+    )
+    def test_saves_results_only_in_the_field_of_chosen_breaks(self, arguments, field, earlier):
+        breaks = [build_break("first", **earlier), build_break("second", **earlier)]
+        arguments.breaks.write_text(json.dumps(breaks), encoding="utf-8")
         arguments.names, arguments.field = ["second"], field
         run_breaks.main()
         assert json.loads(arguments.breaks.read_text(encoding="utf-8")) == [
-            build_break("first"),
-            build_break("second", new="é") | {field: ["catches_second"]},
+            breaks[0],
+            breaks[1] | {field: ["catches_second"]},
         ]
 
-    def test_saves_text_without_escaping_it(self, arguments):
+    def test_saves_indented_json_without_escaping_text(self, arguments):
+        arguments.breaks.write_text('[{"name": "é"}]', encoding="utf-8")
         run_breaks.main()
-        assert '"new": "é"' in arguments.breaks.read_text(encoding="utf-8")
+        saved = (
+            '[\n  {\n    "name": "é",\n    "caught_after": [\n      "catches_é"\n    ]\n  }\n]\n'
+        )
+        assert arguments.breaks.read_bytes() == saved.encode()
+
+    @pytest.mark.doc_example
+    def test_calls_write_text_after_each_break(self, arguments):
+        arguments.breaks = Mock(wraps=arguments.breaks)
+        run_breaks.main()
+        texts = [used.args[0] for used in arguments.breaks.write_text.call_args_list]
+        assert [["caught_after" in b for b in json.loads(text)] for text in texts] == [
+            [True, False],
+            [True, True],
+        ]
 
     @pytest.mark.doc_example
     def test_saves_earlier_results_when_a_later_break_raises_an_error(self, arguments, run_break):
-        run_break.side_effect = [["test"], OSError]
+        arguments.processes = 1
+        run_break.side_effect = [["test_a", "test_b"], OSError]
         with contextlib.suppress(OSError):
             run_breaks.main()
-        assert json.loads(arguments.breaks.read_text(encoding="utf-8"))[0]["caught_after"] == [
-            "test"
-        ]
+        saved = json.loads(arguments.breaks.read_text(encoding="utf-8"))
+        assert saved[0]["caught_after"] == ["test_a", "test_b"]
 
     @pytest.mark.parametrize(
-        "error", [pytest.param(None, id="success"), pytest.param(OSError, id="error")]
+        ("name", "error"),
+        [
+            pytest.param("_check_setup", None, id="success"),
+            pytest.param("_make_workers", OSError, id="make_workers_error"),
+            pytest.param("_check_setup", SystemExit, id="check_setup_exit"),
+            pytest.param("_run_break", OSError, id="run_break_error"),
+        ],
     )
     @pytest.mark.usefixtures("arguments")
     def test_calls_stop_processes_then_rmtree_whether_or_not_it_fails(
-        self, check_setup, rmtree, stop_processes, error
+        self, mocker, rmtree, stop_processes, name, error
     ):
         """A process that is still running can stop its folder from being deleted."""
         calls = Mock()
         calls.attach_mock(stop_processes, "stop")
         calls.attach_mock(rmtree, "rmtree")
-        check_setup.side_effect = error
-        with contextlib.suppress(OSError):
+        mocker.patch.object(run_breaks, name, side_effect=error)
+        with contextlib.suppress(OSError, SystemExit):
             run_breaks.main()
         assert calls.mock_calls == [
             call.stop("run_breaks_1"),
-            call.rmtree(Path("run_breaks_1"), ignore_errors=True),
+            call.rmtree(Path("temp/run_breaks_1"), ignore_errors=True),
         ]
+
+    @pytest.mark.usefixtures("arguments")
+    def test_does_not_call_rmtree_while_a_break_is_running(self, rmtree, run_break):
+        """An error in one break doesn't stop the others that are running."""
+        started, deleted, too_early = threading.Event(), threading.Event(), []
+
+        def fail_first(item, **_):
+            if item["name"] == "first":
+                started.wait(10)
+                raise OSError
+            started.set()
+            too_early.append(deleted.wait(0.5))
+
+        run_break.side_effect = fail_first
+        rmtree.side_effect = lambda *_, **__: deleted.set()
+        with contextlib.suppress(OSError):
+            run_breaks.main()
+        assert too_early == [False]
 
     def test_calls_print_results_with_chosen_breaks_and_field(self, arguments, print_results):
         arguments.names = ["first"]
@@ -200,11 +307,100 @@ class TestMain:
             [build_break("first", caught_after=["catches_first"])], "caught_after"
         )
 
+    def test_calls_print_results_with_empty_list_when_there_are_no_breaks(
+        self, arguments, print_results
+    ):
+        arguments.breaks.write_text("[]", encoding="utf-8")
+        run_breaks.main()
+        print_results.assert_called_once_with([], "caught_after")
+
+    @pytest.mark.usefixtures("arguments")
+    def test_does_not_call_print_results_when_a_break_raises_an_error(
+        self, print_results, run_break
+    ):
+        """A break without a result can't be printed, and that error would hide the real one."""
+        run_break.side_effect = OSError
+        with contextlib.suppress(OSError):
+            run_breaks.main()
+        print_results.assert_not_called()
+
 
 class TestBreakText:
-    def test_returns_text_of_file_with_old_replaced_by_new(self, tmp_path):
-        (tmp_path / "source.py").write_text("é = 1\n", encoding="utf-8")
-        assert run_breaks._break_text(build_break(), tmp_path) == "é = 2\n"
+    def test_calls_read_text_with_utf_8(self, mocker):
+        """Before Python 3.15, a file is read in the system's encoding unless one is given."""
+        read_text = mocker.patch.object(run_breaks.Path, "read_text")
+        run_breaks._break_text(build_break(), Path("project"))
+        read_text.assert_called_once_with(encoding="utf-8")
+
+    @pytest.mark.doc_example
+    def test_changes_neither_the_file_nor_the_break(self, tmp_path):
+        (tmp_path / "source.py").write_bytes(b"a = 1\r\n")
+        item = build_break()
+        run_breaks._break_text(item, tmp_path)
+        assert ((tmp_path / "source.py").read_bytes(), item) == (b"a = 1\r\n", build_break())
+
+    @pytest.mark.parametrize(
+        ("file", "text", "old", "new", "expected"),
+        [
+            pytest.param(
+                "source.py",
+                "é = 1\n",
+                "1",
+                "2",
+                "é = 2\n",
+                id="value",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param("source.py", "", "", "a = 1", "a = 1", id="empty_file"),
+            pytest.param("src/source.py", "a = 1", "1", "2", "a = 2", id="file_in_folder"),
+            pytest.param("notes.txt", "\ufeffa 1", "1", "2", "\ufeffa 2", id="byte_order_mark"),
+            pytest.param(
+                "source.py",
+                "a = 1\r\nb = 2\r\nc = 3\r\n",
+                "a = 1\nb = 2\n",
+                "b = 2\na = 1\n",
+                "b = 2\na = 1\nc = 3\n",
+                id="several_lines_with_windows_line_endings",
+            ),
+            pytest.param("source.py", "a = 1\n", "1", "1", "a = 1\n", id="new_same_as_old"),
+            pytest.param(
+                "source.py", "a = 1\n", "1", "1 + 1", "a = 1 + 1\n", id="new_contains_old"
+            ),
+            pytest.param(
+                "source.py",
+                "if a:\n    b()\n    c()\n",
+                "    b()\n",
+                "",
+                "if a:\n    c()\n",
+                id="indented_line_removed",
+            ),
+            pytest.param(
+                "source.py",
+                "Aa = 1\n",
+                "a",
+                "b",
+                "Ab = 1\n",
+                id="letter_beside_its_capital",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                "source.py",
+                'a = "(.)"\n',
+                "(.)",
+                r"\1",
+                'a = "\\1"\n',
+                id="regular_expression_characters",
+                marks=pytest.mark.doc_example,
+            ),
+        ],
+    )
+    def test_returns_text_of_file_with_old_replaced_by_new(
+        self, tmp_path, file, text, old, new, expected
+    ):
+        (tmp_path / "src").mkdir()
+        (tmp_path / file).write_bytes(text.encode())
+        item = build_break(file=file, old=old, new=new)
+        assert run_breaks._break_text(item, tmp_path) == expected
 
 
 class TestCheckSetup:
@@ -213,6 +409,12 @@ class TestCheckSetup:
         clock = mocker.patch.object(run_breaks, "time")
         clock.monotonic.return_value = 0
         return clock
+
+    @pytest.fixture(autouse=True)
+    def paths(self, mocker):
+        return mocker.patch.object(
+            run_breaks, "_test_paths", return_value=["tests/a.py", "tests/b.py"]
+        )
 
     @pytest.fixture(autouse=True)
     def run_break(self, mocker):
@@ -224,46 +426,108 @@ class TestCheckSetup:
 
     @pytest.fixture(autouse=True)
     def source(self, worker):
-        (worker / "copy" / "source.py").write_text("é = 1\n", encoding="utf-8")
+        (worker / "copy" / "source.py").write_bytes("é = 1\r\n".encode())
 
     @pytest.mark.parametrize(
-        ("final", "paths"),
+        "final", [pytest.param(False, id="normal"), pytest.param(True, id="final")]
+    )
+    def test_calls_test_paths_with_each_break_and_final(self, paths, workers, final):
+        breaks = [build_break("first"), build_break("second")]
+        run_breaks._check_setup(breaks, workers, final)
+        assert paths.call_args_list == [call(item, final) for item in breaks]
+
+    def test_calls_run_tests_between_two_calls_to_monotonic(self, clock, run_tests, workers):
+        calls = Mock()
+        calls.attach_mock(clock.monotonic, "monotonic")
+        calls.attach_mock(run_tests, "run_tests")
+        run_breaks._check_setup([build_break()], workers, False)
+        expected = ["monotonic", "run_tests", "monotonic"] * 2
+        assert [name for name, *_ in calls.mock_calls] == expected
+
+    @pytest.mark.parametrize(
+        "final", [pytest.param(False, id="normal"), pytest.param(True, id="final")]
+    )
+    def test_calls_run_tests_once_for_each_path_in_order(
+        self, paths, run_tests, worker, workers, final
+    ):
+        """With only a few paths, a set could give them in the right order by luck."""
+        paths.side_effect = [list("hgfe"), list("edcba")]
+        run_breaks._check_setup([build_break(), build_break("second")], workers, final)
+        assert run_tests.call_args_list == [call(worker, path, None, final) for path in "abcdefgh"]
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("results", "message"),
         [
-            pytest.param(False, ["tests/unit/test_a.py", "tests/unit/test_b.py"], id="normal"),
             pytest.param(
-                True, ["tests/unit", "tests/unit/test_a.py", "tests/unit/test_b.py"], id="final"
+                [["test_a", "test_b"], []],
+                "tests/a.py already fails without a break: test_a, test_b",
+                id="first_path",
+            ),
+            pytest.param(
+                [[], ["test_c"]],
+                "tests/b.py already fails without a break: test_c",
+                id="last_path",
             ),
         ],
     )
-    def test_calls_run_tests_once_for_each_path(self, run_tests, worker, workers, final, paths):
-        breaks = [build_break(test_file=f"tests/unit/test_{letter}.py") for letter in "bab"]
-        run_breaks._check_setup(breaks, workers, final)
-        assert run_tests.call_args_list == [call(worker, path, None, final) for path in paths]
-
-    @pytest.mark.doc_example
-    def test_exits_when_tests_fail_without_a_break(self, run_tests, workers):
-        run_tests.return_value = ["test_a", "test_b"]
-        with pytest.raises(SystemExit, match="already fails without a break: test_a, test_b"):
+    def test_exits_when_tests_fail_without_a_break(self, run_tests, workers, results, message):
+        run_tests.side_effect = results
+        with pytest.raises(SystemExit, match=message):
             run_breaks._check_setup([build_break()], workers, False)
 
-    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("times", "limit"),
         [
-            pytest.param([0, 2.9, 5, 6], 30, id="just_under_the_smallest"),
-            pytest.param([0, 3, 5, 6], 30, id="exactly_the_smallest"),
-            pytest.param([0, 3.5, 5, 6], 35, id="slowest_run_first"),
-            pytest.param([0, 1, 5, 8.5], 35, id="slowest_run_last"),
+            pytest.param([], 30, id="no_breaks"),
+            pytest.param(
+                [0, 2.9, 5, 6], 30, id="just_under_the_smallest", marks=pytest.mark.doc_example
+            ),
+            pytest.param(
+                [0, 3, 5, 6], 30, id="exactly_the_smallest", marks=pytest.mark.doc_example
+            ),
+            pytest.param([0, 3.5, 5, 6], 35, id="slowest_run_first", marks=pytest.mark.doc_example),
+            pytest.param([0, 1, 5, 8.5], 35, id="slowest_run_last", marks=pytest.mark.doc_example),
         ],
     )
     def test_returns_ten_times_the_slowest_run_but_at_least_30(self, clock, workers, times, limit):
         clock.monotonic.side_effect = times
-        breaks = [build_break(test_file="tests/a.py"), build_break(test_file="tests/b.py")]
+        breaks = [build_break() for _ in times]
         assert run_breaks._check_setup(breaks, workers, False) == limit
 
-    def test_calls_run_break_once_for_each_python_file_that_cannot_load(self, run_break, workers):
-        breaks = [build_break(), build_break("second"), build_break(file="settings.json")]
-        run_breaks._check_setup(breaks, workers, True)
+    def test_puts_worker_back_once_before_calling_run_break(self, run_break, worker, workers):
+        """The next run takes a worker from the queue, and would wait for ever if it was empty."""
+        found = []
+
+        def empty_queue(*_, **__):
+            found.extend(workers.get_nowait() for _ in range(workers.qsize()))
+            return ["test"]
+
+        run_break.side_effect = empty_queue
+        run_breaks._check_setup([build_break()], workers, False)
+        assert found == [worker]
+
+    def test_calls_run_break_once_for_each_python_file_and_test_file_in_order(
+        self, run_break, worker, workers
+    ):
+        """With only a few pairs, a set could give them in the right order by luck."""
+        (worker / "copy" / "empty.py").touch()
+        texts = {"empty.py": "", "source.py": "é = 1\n"}
+        expected = [(file, path, text) for file, text in texts.items() for path in "abcd"]
+        breaks = [build_break(file=file, test_file=path) for file, path, _ in expected * 2]
+        breaks = [build_break(file="data.json"), *reversed(breaks)]
+        run_breaks._check_setup(breaks, workers, False)
+        items = [used.args[0] for used in run_break.call_args_list]
+        assert [(item["file"], item["test_file"], item["old"]) for item in items] == expected
+
+    @pytest.mark.parametrize(
+        "final", [pytest.param(False, id="normal"), pytest.param(True, id="final")]
+    )
+    def test_calls_run_break_with_a_file_that_cannot_load_and_the_limit(
+        self, clock, run_break, workers, final
+    ):
+        clock.monotonic.side_effect = [0, 4, 5, 6]
+        run_breaks._check_setup([build_break()], workers, final)
         run_break.assert_called_once_with(
             {
                 "file": "source.py",
@@ -272,60 +536,122 @@ class TestCheckSetup:
                 "new": "raise RuntimeError",
             },
             workers,
-            30,
+            40,
             final=False,
         )
 
-    def test_puts_worker_back_before_calling_run_break(self, run_break, workers):
-        """The next run takes a worker from the queue, and would wait for ever if it was empty."""
-        sizes = []
-        run_break.side_effect = lambda *_, **__: sizes.append(workers.qsize()) or ["test"]
-        run_breaks._check_setup([build_break()], workers, False)
-        assert sizes == [1]
-
     @pytest.mark.doc_example
-    def test_exits_when_tests_pass_with_a_file_that_cannot_load(self, run_break, workers):
-        run_break.return_value = []
-        with pytest.raises(SystemExit, match="still passes when source.py can't load"):
-            run_breaks._check_setup([build_break()], workers, False)
+    @pytest.mark.parametrize(
+        ("results", "message"),
+        [
+            pytest.param(
+                [[], ["test"]], "tests/a.py still passes when source.py can't load", id="first_file"
+            ),
+            pytest.param(
+                [["test"], []], "tests/b.py still passes when source.py can't load", id="last_file"
+            ),
+        ],
+    )
+    def test_exits_when_tests_pass_with_a_file_that_cannot_load(
+        self, run_break, workers, results, message
+    ):
+        run_break.side_effect = results
+        breaks = [build_break(test_file="tests/a.py"), build_break(test_file="tests/b.py")]
+        with pytest.raises(SystemExit, match=message):
+            run_breaks._check_setup(breaks, workers, False)
 
 
 class TestFindProblem:
+    @pytest.fixture
+    def break_text(self, mocker):
+        return mocker.patch.object(run_breaks, "_break_text")
+
+    @pytest.fixture
+    def parse(self, mocker, break_text):
+        return mocker.patch.object(run_breaks, "_parse")
+
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
-        ("file", "text", "old", "new", "expected"),
+        ("text", "old", "count"),
         [
-            pytest.param("source.py", "a = 2", "1", "3", "0 times", id="old_text_missing"),
-            pytest.param("source.py", "a = 1 + 1", "1", "3", "2 times", id="old_text_repeated"),
-            pytest.param("source.py", "a = 1", "1", "(", "isn't valid", id="invalid_python"),
-            pytest.param("source.py", "a = 1", "1", "'\0'", "isn't valid", id="null_character"),
-            pytest.param("settings.json", '{"a": 1}', "1", "1,", "isn't valid", id="invalid_json"),
-            pytest.param("source.py", "a = 1", "1", "1", "doesn't change", id="same_text"),
-            pytest.param(
-                "source.py", "a = 1", "1", "(1)  # one", "doesn't change", id="same_python"
-            ),
-            pytest.param("settings.json", '{"a": 1}', "1", " 1 ", "doesn't change", id="same_json"),
-            pytest.param(
-                "notes.txt", "a = 1", "1", "1", "doesn't change", id="same_text_in_other_file"
-            ),
+            pytest.param("a = 2", "1", 0, id="missing"),
+            pytest.param("a = 1", "A", 0, id="in_a_different_letter_case"),
+            pytest.param("a = 1", "1 ", 0, id="without_its_trailing_space"),
+            pytest.param("a = 1", ".", 0, id="matching_only_as_a_pattern"),
+            pytest.param("a = 1 + 1", "1", 2, id="repeated"),
+            pytest.param("a = 1", "", 6, id="empty"),
         ],
     )
-    def test_returns_what_is_wrong(self, tmp_path, file, text, old, new, expected):
-        (tmp_path / file).write_text(text, encoding="utf-8")
-        item = build_break(file=file, old=old, new=new)
-        assert expected in str(run_breaks._find_problem(item, tmp_path))
+    def test_returns_count_of_old_text_before_any_error_from_parse(
+        self, parse, tmp_path, text, old, count
+    ):
+        parse.side_effect = SyntaxError
+        (tmp_path / "source.py").write_text(text, encoding="utf-8")
+        result = run_breaks._find_problem(build_break(old=old), tmp_path)
+        assert result == f"the old text is in the file {count} times, not once"
+
+    @pytest.mark.usefixtures("parse")
+    def test_calls_break_text_with_break_and_folder(self, break_text, tmp_path):
+        (tmp_path / "source.py").write_text("a = 1", encoding="utf-8")
+        run_breaks._find_problem(build_break(), tmp_path)
+        break_text.assert_called_once_with(build_break(), tmp_path)
+
+    def test_calls_parse_with_file_and_its_text_before_and_after_the_break(
+        self, parse, break_text, tmp_path
+    ):
+        (tmp_path / "source").mkdir()
+        (tmp_path / "source" / "notes.txt").write_text("é = 1\n", encoding="utf-8")
+        run_breaks._find_problem(build_break(file="source/notes.txt"), tmp_path)
+        assert parse.call_args_list == [
+            call("source/notes.txt", "é = 1\n"),
+            call("source/notes.txt", break_text.return_value),
+        ]
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("file", "results"),
+        [
+            pytest.param("source.py", ["old", SyntaxError("cause")], id="syntax_error"),
+            pytest.param("settings.json", ["old", ValueError("cause")], id="value_error"),
+            pytest.param("settings.json", ValueError("cause"), id="already_before_the_break"),
+        ],
+    )
+    def test_returns_error_from_parse(self, parse, tmp_path, file, results):
+        parse.side_effect = results
+        (tmp_path / file).write_text("a = 1", encoding="utf-8")
+        result = run_breaks._find_problem(build_break(file=file), tmp_path)
+        assert result == "the broken file isn't valid: cause"
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("file", "new"),
+        [
+            pytest.param("source.py", "(1)", id="python_layout"),
+            pytest.param("settings.json", " 1 ", id="json_layout"),
+            pytest.param("notes.txt", "1", id="same_text"),
+        ],
+    )
+    def test_returns_that_nothing_changes_when_parse_results_are_equal(
+        self, parse, tmp_path, file, new
+    ):
+        parse.side_effect = [["same"], ["same"]]
+        (tmp_path / file).write_text("a = 1", encoding="utf-8")
+        result = run_breaks._find_problem(build_break(file=file, new=new), tmp_path)
+        assert result == "it doesn't change what the file does"
 
     @pytest.mark.parametrize(
-        ("file", "text"),
+        ("file", "old"),
         [
-            pytest.param("source.py", "a = 1", id="python"),
-            pytest.param("settings.json", '{"é": 1}', id="json"),
-            pytest.param("notes.txt", "a (1", id="other"),
+            pytest.param("source.py", "1", id="python"),
+            pytest.param("settings.json", "1", id="json"),
+            pytest.param("notes.txt", "1", id="other"),
+            pytest.param("source.py", "1\nb", id="several_lines_with_windows_line_endings"),
         ],
     )
-    def test_returns_none_when_break_changes_the_file(self, tmp_path, file, text):
-        (tmp_path / file).write_text(text, encoding="utf-8")
-        assert run_breaks._find_problem(build_break(file=file), tmp_path) is None
+    def test_returns_none_when_parse_results_differ(self, parse, tmp_path, file, old):
+        parse.side_effect = ["old", "new"]
+        (tmp_path / file).write_bytes(b"a = 1\r\nb = 2\r\n")
+        assert run_breaks._find_problem(build_break(file=file, old=old), tmp_path) is None
 
 
 class TestFindProblems:
@@ -340,22 +666,44 @@ class TestFindProblems:
             pytest.param(["a", "b"], ["b"], [], id="known_name"),
             pytest.param(
                 ["a"],
-                ["b", "c"],
-                ["b: no break has this name", "c: no break has this name"],
-                id="unknown_names",
+                ["c", "a", "b"],
+                ["c: no break has this name", "b: no break has this name"],
+                id="unknown_names_beside_a_known_one",
             ),
             pytest.param(
-                ["b", "a", "b", "a", "a"],
+                ["name", "Name", "name "],
+                ["NAME", " name", "nam"],
+                [
+                    "NAME: no break has this name",
+                    " name: no break has this name",
+                    "nam: no break has this name",
+                ],
+                id="names_that_are_only_similar",
+            ),
+            pytest.param(
+                ["b", "a", "c", "b", "a", "a"],
                 [],
                 ["a: used more than once", "b: used more than once"],
-                id="repeated_names",
+                id="repeated_names_beside_a_single_one",
                 marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                [*"hgfedcba", *"hgfedcba"],
+                [],
+                [f"{name}: used more than once" for name in "abcdefgh"],
+                id="many_repeated_names_in_order",
             ),
         ],
     )
-    def test_returns_unknown_and_repeated_names(self, known, names, expected):
+    def test_returns_a_line_for_each_unknown_and_repeated_name(self, known, names, expected):
         breaks = [build_break(name) for name in known]
         assert run_breaks._find_problems(breaks, [], names, Path("project")) == expected
+
+    def test_returns_every_kind_of_problem_together(self, find_problem):
+        find_problem.return_value = "is wrong"
+        breaks = [build_break("b"), build_break("b")]
+        result = run_breaks._find_problems(breaks, breaks[:1], ["a"], Path("project"))
+        assert result == ["a: no break has this name", "b: used more than once", "b: is wrong"]
 
     def test_calls_find_problem_only_with_chosen_breaks(self, find_problem):
         first, second = build_break("first"), build_break("second")
@@ -363,75 +711,193 @@ class TestFindProblems:
         find_problem.assert_called_once_with(second, Path("project"))
 
     def test_returns_name_and_problem_only_of_breaks_with_one(self, find_problem):
-        find_problem.side_effect = [None, "is wrong"]
-        breaks = [build_break("first"), build_break("second")]
+        find_problem.side_effect = [None, "is wrong", "is broken"]
+        breaks = [build_break("c"), build_break("b"), build_break("a")]
         result = run_breaks._find_problems(breaks, breaks, [], Path("project"))
-        assert result == ["second: is wrong"]
+        assert result == ["b: is wrong", "a: is broken"]
 
 
 class TestMakeWorkers:
     @pytest.fixture
     def folder(self, tmp_path):
-        (tmp_path / "project" / "tests" / "__pycache__").mkdir(parents=True)
-        (tmp_path / "project" / "tests" / "test_source.py").touch()
-        return tmp_path / "project"
+        folder = tmp_path / "project"
+        for name in ["__empty__", "__pycache__", "tests/__pycache__"]:
+            (folder / name).mkdir(parents=True)
+        for name in [".hidden", "__pycache__.py", "__pycache__/a.pyc", "tests/__pycache__/b.pyc"]:
+            (folder / name).touch()
+        (folder / "tests" / "test_source.py").write_text("original", encoding="utf-8")
+        return folder
+
+    @pytest.fixture
+    def root(self, tmp_path):
+        (tmp_path / "root").mkdir()
+        return tmp_path / "root"
 
     @pytest.mark.parametrize(
         "processes", [pytest.param(1, id="one"), pytest.param(3, id="several")]
     )
-    def test_returns_a_folder_for_each_process(self, tmp_path, folder, processes):
-        workers = run_breaks._make_workers(tmp_path / "root", folder, processes)
+    def test_returns_a_folder_for_each_process(self, root, folder, processes):
+        workers = run_breaks._make_workers(root, folder, processes)
         found = [workers.get_nowait() for _ in range(workers.qsize())]
-        assert found == [tmp_path / "root" / str(number) for number in range(processes)]
+        assert found == [root / str(number) for number in range(processes)]
 
-    def test_copies_everything_except_python_caches(self, tmp_path, folder):
-        run_breaks._make_workers(tmp_path / "root", folder, 1)
-        copied = [path.name for path in (tmp_path / "root" / "0" / "copy" / "tests").iterdir()]
-        assert copied == ["test_source.py"]
+    def test_copies_everything_except_python_caches(self, root, folder):
+        run_breaks._make_workers(root, folder, 1)
+        copy = root / "0" / "copy"
+        assert {path.relative_to(copy).as_posix() for path in copy.rglob("*")} == {
+            ".hidden",
+            "__empty__",
+            "__pycache__.py",
+            "tests",
+            "tests/test_source.py",
+        }
+
+    def test_copies_a_linked_file_instead_of_the_link(self, root, folder):
+        """A break written to a link could change a file outside the copy."""
+        (folder / "link.py").symlink_to(folder / "tests" / "test_source.py")
+        run_breaks._make_workers(root, folder, 1)
+        copied = root / "0" / "copy" / "link.py"
+        assert (copied.is_file(), copied.is_symlink()) == (True, False)
+
+    def test_keeps_permission_to_run_a_file(self, root, folder):
+        """Windows has no such permission, so only Linux and macOS can fail this."""
+        script = folder / "tests" / "test_source.py"
+        script.chmod(0o755)
+        run_breaks._make_workers(root, folder, 1)
+        copied = root / "0" / "copy" / "tests" / "test_source.py"
+        assert copied.stat().st_mode == script.stat().st_mode
+
+    @pytest.mark.doc_example
+    def test_leaves_folder_and_other_copies_unchanged_when_one_copy_changes(self, root, folder):
+        run_breaks._make_workers(root, folder, 2)
+        copies = [folder, root / "0" / "copy", root / "1" / "copy"]
+        files = [copy / "tests" / "test_source.py" for copy in copies]
+        files[1].write_text("changed", encoding="utf-8")
+        assert [file.read_text(encoding="utf-8") for file in files] == [
+            "original",
+            "changed",
+            "original",
+        ]
 
 
 class TestParse:
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("file", "text", "error", "message"),
+        [
+            pytest.param("source.py", "a = (", SyntaxError, "never closed", id="python"),
+            pytest.param(
+                "source.py", "a = '\0'", SyntaxError, "null bytes", id="python_null_character"
+            ),
+            pytest.param(
+                "settings.json", "", json.JSONDecodeError, "Expecting value", id="json_empty"
+            ),
+            pytest.param(
+                "settings.json",
+                '{"a": 1,}',
+                json.JSONDecodeError,
+                "trailing comma",
+                id="json_trailing_comma",
+            ),
+            pytest.param(
+                "settings.json",
+                '{"a": "\n"}',
+                json.JSONDecodeError,
+                "Invalid control character",
+                id="json_line_break_in_string",
+            ),
+        ],
+    )
+    def test_propagates_error_from_parser_for_invalid_text(self, file, text, error, message):
+        with pytest.raises(error, match=message):
+            run_breaks._parse(file, text)
+
     @pytest.mark.parametrize(
         ("file", "first", "second", "expected"),
         [
-            pytest.param("source.py", "a = 1", "a  =  1  # one", True, id="python_layout"),
+            pytest.param("source.py", "a = 1", "a  =  1", True, id="python_layout"),
+            pytest.param(
+                "source.py", "a = 1", "a = 1  # type: int", True, id="python_type_comment"
+            ),
+            pytest.param("source.py", "", "# one", True, id="python_only_a_comment"),
             pytest.param("source.py", "a = 1", "a = 2", False, id="python_value"),
+            pytest.param("source.py", "a = '# 1'", "a = '# 2'", False, id="python_hash_in_string"),
+            pytest.param("source.py", "'one'", "'two'", False, id="python_docstring"),
+            pytest.param(
+                "source.py",
+                "if a:\n    b\nc",
+                "if a:\n    b\n    c",
+                False,
+                id="python_indentation",
+            ),
             pytest.param("settings.json", '{"a": 1}', '{ "a":1 }', True, id="json_layout"),
             pytest.param("settings.json", '{"a": 1}', '{"a": 2}', False, id="json_value"),
-            pytest.param("notes.txt", "a = 1", "a  = 1", False, id="other_layout"),
+            pytest.param(
+                "settings.json", '{"a": "b"}', '{"a": " b"}', False, id="json_space_in_string"
+            ),
         ],
     )
     def test_returns_equal_results_only_for_the_same_meaning(self, file, first, second, expected):
         assert (run_breaks._parse(file, first) == run_breaks._parse(file, second)) is expected
 
+    @pytest.mark.parametrize("file", [".pylintrc", "copy", "data.jsonl", "to_json"])
+    def test_returns_text_unchanged_for_other_files(self, file):
+        """A name can contain py or json without being a Python or JSON file."""
+        assert run_breaks._parse(file, " a  = 1  # one\n") == " a  = 1  # one\n"
+
 
 class TestParseArguments:
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
-        ("extra", "names", "final"),
+        ("field", "extra", "names", "final"),
         [
-            pytest.param([], [], False, id="no_options"),
-            pytest.param(["a", "b"], ["a", "b"], False, id="names"),
-            pytest.param(["--final"], [], True, id="final"),
+            pytest.param("caught_before", [], [], False, id="caught_before"),
+            pytest.param("caught_after", [], [], False, id="caught_after"),
+            pytest.param("caught_before", ["a", "b"], ["a", "b"], False, id="names"),
+            pytest.param("caught_before", ["--final"], [], True, id="final"),
+            pytest.param(
+                "caught_before", ["--final", "a", "b"], ["a", "b"], True, id="final_before_names"
+            ),
         ],
     )
-    def test_returns_every_argument(self, mocker, extra, names, final):
-        command = ["run_breaks.py", "breaks.json", "project", "caught_before", "2", *extra]
+    def test_returns_every_argument(self, mocker, field, extra, names, final):
+        command = ["run_breaks.py", "breaks.json", "project", field, "2", *extra]
         mocker.patch.object(sys, "argv", command)
         assert vars(run_breaks._parse_arguments()) == {
             "breaks": Path("breaks.json"),
             "folder": Path("project"),
-            "field": "caught_before",
+            "field": field,
             "processes": 2,
             "names": names,
             "final": final,
         }
 
-    def test_exits_when_field_is_unknown(self, mocker, capsys):
-        """A misspelt field would save the results where nothing reads them."""
-        mocker.patch.object(sys, "argv", ["run_breaks.py", "breaks.json", "project", "caught", "2"])
+    @pytest.mark.parametrize(
+        ("arguments", "message"),
+        [
+            pytest.param([], "required: breaks, folder, field, processes", id="no_arguments"),
+            pytest.param(
+                ["breaks.json", "project", "caught", "2"],
+                "invalid choice: 'caught'",
+                id="unknown_field",
+            ),
+            pytest.param(
+                ["breaks.json", "project", "caught_before", "1.5"],
+                "invalid int value: '1.5'",
+                id="processes_not_a_whole_number",
+            ),
+            pytest.param(
+                ["breaks.json", "project", "caught_before", "2", "--finl"],
+                "unrecognized arguments: --finl",
+                id="unknown_option",
+            ),
+        ],
+    )
+    def test_prints_error_that_names_the_cause(self, mocker, capsys, arguments, message):
+        mocker.patch.object(sys, "argv", ["run_breaks.py", *arguments])
         with contextlib.suppress(SystemExit):
             run_breaks._parse_arguments()
-        assert "invalid choice: 'caught'" in capsys.readouterr().err
+        assert message in capsys.readouterr().err
 
 
 class TestPrintResults:
@@ -440,21 +906,41 @@ class TestPrintResults:
         [
             pytest.param("caught_before", [], "0 of 0 breaks caught\n", id="no_breaks"),
             pytest.param(
+                "caught_after",
+                [
+                    build_break("new", caught_after=["test_a", "test_b"]),
+                    build_break("gained", caught_before=[], caught_after=["time limit"]),
+                ],
+                "2 of 2 breaks caught\n",
+                id="all_caught",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
                 "caught_before",
-                [{"caught_before": []}, {"caught_before": ["test"]}],
-                "break0: missed\n1 of 2 breaks caught\n",
+                [
+                    build_break("missed", caught_before=[]),
+                    build_break("caught", caught_before=["test"]),
+                ],
+                "missed: missed\n1 of 2 breaks caught\n",
                 id="before",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                "caught_before",
+                [build_break("gained", caught_before=[], caught_after=["test"])],
+                "gained: missed\n0 of 1 breaks caught\n",
+                id="before_again_when_after_is_saved",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
                 "caught_after",
                 [
-                    {"caught_before": ["test"], "caught_after": []},
-                    {"caught_before": [], "caught_after": []},
-                    {"caught_after": []},
-                    {"caught_before": ["test"], "caught_after": ["test"]},
+                    build_break("missed", caught_before=[], caught_after=[]),
+                    build_break("lost", caught_before=["test"], caught_after=[]),
+                    build_break("new", caught_after=[]),
+                    build_break("kept", caught_before=["test"], caught_after=["test"]),
                 ],
-                "break0: LOST, it was caught before\nbreak1: missed\nbreak2: missed\n"
+                "missed: missed\nlost: LOST, it was caught before\nnew: missed\n"
                 "1 of 4 breaks caught\n",
                 id="after",
                 marks=pytest.mark.doc_example,
@@ -462,75 +948,170 @@ class TestPrintResults:
         ],
     )
     def test_prints_each_uncaught_break_and_the_total(self, capsys, field, breaks, expected):
-        items = [build_break(f"break{number}") | item for number, item in enumerate(breaks)]
-        run_breaks._print_results(items, field)
+        run_breaks._print_results(breaks, field)
         assert capsys.readouterr().out == expected
 
 
 class TestRunBreak:
+    @pytest.fixture(autouse=True)
+    def break_text(self, mocker):
+        return mocker.patch.object(run_breaks, "_break_text", return_value="é = 2\n")
+
+    @pytest.fixture
+    def item(self):
+        return build_break(file="src/source.py")
+
+    @pytest.fixture(autouse=True)
+    def paths(self, mocker):
+        paths = ["tests/unit/test_source.py", "tests/unit"]
+        return mocker.patch.object(run_breaks, "_test_paths", return_value=paths)
+
     @pytest.fixture(autouse=True)
     def run_tests(self, mocker):
         return mocker.patch.object(run_breaks, "_run_tests", return_value=["test"])
 
     @pytest.fixture(autouse=True)
     def source(self, worker):
-        source = worker / "copy" / "source.py"
+        source = worker / "copy" / "src" / "source.py"
+        source.parent.mkdir()
         source.write_bytes("é = 1\r\n".encode())
         return source
 
-    def test_calls_run_tests_with_the_break_in_the_file(self, run_tests, source, workers):
-        seen = []
-        run_tests.side_effect = lambda *_: seen.append(source.read_bytes()) or ["a"]
-        run_breaks._run_break(build_break(), workers, 30, False)
-        assert seen == ["é = 2\n".encode()]
+    def test_calls_run_tests_while_worker_is_out_of_the_queue(self, run_tests, item, workers):
+        """Another thread could otherwise take the worker and test two breaks at once."""
+        empty = []
+        run_tests.side_effect = lambda *_: empty.append(workers.empty()) or ["test"]
+        run_breaks._run_break(item, workers, 45, False)
+        assert empty == [True]
+
+    def test_calls_break_text_with_break_and_copy(self, break_text, item, worker, workers):
+        run_breaks._run_break(item, workers, 45, False)
+        break_text.assert_called_once_with(item, worker / "copy")
+
+    def test_calls_run_tests_with_the_break_in_the_file_every_time(
+        self, run_tests, source, item, workers
+    ):
+        seen = set()
+        run_tests.side_effect = lambda *_: seen.add(source.read_bytes()) or []
+        run_breaks._run_break(item | {"runs": 2}, workers, 45, True)
+        assert seen == {"é = 2\n".encode()}
+
+    def test_propagates_error_from_write_text(self, break_text, item, workers):
+        break_text.return_value = "\ud800"
+        with pytest.raises(UnicodeEncodeError):
+            run_breaks._run_break(item, workers, 45, False)
 
     @pytest.mark.parametrize(
         "final", [pytest.param(False, id="normal"), pytest.param(True, id="final")]
     )
-    def test_calls_run_tests_with_worker_path_limit_and_final(
-        self, run_tests, worker, workers, final
+    def test_calls_test_paths_with_break_and_final(self, paths, item, workers, final):
+        run_breaks._run_break(item, workers, 45, final)
+        paths.assert_called_once_with(item, final)
+
+    @pytest.mark.doc_example
+    def test_calls_run_tests_for_every_run_of_each_path(self, run_tests, item, worker, workers):
+        run_tests.side_effect = [["a"], ["a"], [], ["b"], ["b"], ["b"]]
+        run_breaks._run_break(item | {"runs": 3}, workers, 45, True)
+        first = call(worker, "tests/unit/test_source.py", 45, True)
+        second = call(worker, "tests/unit", 45, True)
+        assert run_tests.call_args_list == [first] * 3 + [second] * 3
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "final", [pytest.param(False, id="normal"), pytest.param(True, id="final")]
+    )
+    def test_calls_run_tests_once_when_the_first_path_catches_the_break(
+        self, run_tests, item, worker, workers, final
     ):
-        run_breaks._run_break(build_break(), workers, 30, final)
-        run_tests.assert_called_once_with(worker, "tests/unit/test_source.py", 30, final)
+        run_breaks._run_break(item, workers, 45, final)
+        run_tests.assert_called_once_with(worker, "tests/unit/test_source.py", 45, final)
+
+    def test_propagates_error_from_run_tests(self, run_tests, item, workers):
+        run_tests.side_effect = OSError("cannot start pytest")
+        with pytest.raises(OSError, match="cannot start pytest"):
+            run_breaks._run_break(item, workers, 45, False)
 
     @pytest.mark.parametrize(
-        ("results", "runs", "final", "expected"),
+        ("used_paths", "runs", "results", "expected"),
         [
-            pytest.param([["a", "b"]], 1, False, ["a", "b"], id="caught"),
-            pytest.param([[]], 1, False, [], id="missed"),
             pytest.param(
-                [["a"], ["b"]],
+                ["first"],
+                1,
+                [["b", "a", "c"]],
+                ["b", "a", "c"],
+                id="caught",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(["first"], 1, [[]], [], id="missed"),
+            pytest.param(
+                ["first"],
                 2,
-                False,
+                [["a"], ["b"]],
                 ["a"],
                 id="caught_every_time",
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
-                [["a"], []], 2, False, [], id="missed_once", marks=pytest.mark.doc_example
+                ["first"],
+                2,
+                [["a"], []],
+                [],
+                id="missed_last_time",
+                marks=pytest.mark.doc_example,
             ),
             pytest.param(
-                [[], ["c"]], 1, True, ["c"], id="caught_only_by_tree", marks=pytest.mark.doc_example
+                ["first"],
+                3,
+                [["a"], [], ["a"]],
+                [],
+                id="missed_between_catches",
+                marks=pytest.mark.doc_example,
             ),
-            pytest.param([[], []], 1, True, [], id="missed_by_tree"),
+            pytest.param(
+                ["first", "second"],
+                1,
+                [[], ["c"]],
+                ["c"],
+                id="caught_only_by_second_path",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(["first", "second"], 1, [[], []], [], id="missed_by_both_paths"),
+            pytest.param(
+                ["first", "second"],
+                2,
+                [[], ["a"], ["c"], ["d"]],
+                ["c"],
+                id="missed_first_time_then_caught_by_second_path",
+                marks=pytest.mark.doc_example,
+            ),
         ],
     )
-    def test_returns_failed_tests_only_when_every_run_catches_the_break(
-        self, run_tests, workers, results, runs, final, expected
+    def test_returns_failed_tests_of_the_first_path_that_catches_the_break_every_time(
+        self, paths, run_tests, item, workers, used_paths, runs, results, expected
     ):
-        run_tests.side_effect = results
-        assert run_breaks._run_break(build_break(runs=runs), workers, 30, final) == expected
+        paths.return_value, run_tests.side_effect = used_paths, results
+        assert run_breaks._run_break(item | {"runs": runs}, workers, 45, True) == expected
 
     @pytest.mark.parametrize(
-        "error", [pytest.param(None, id="success"), pytest.param(OSError, id="error")]
+        ("text", "error"),
+        [
+            pytest.param("é = 2\n", None, id="success"),
+            pytest.param("é = 2\n", OSError, id="error_from_run_tests"),
+            pytest.param("\ud800", None, id="error_from_write_text"),
+        ],
     )
-    def test_restores_file_and_puts_worker_back_whether_or_not_it_fails(
-        self, run_tests, source, workers, error
+    def test_puts_worker_back_once_with_the_original_file_whether_or_not_it_fails(
+        self, break_text, run_tests, source, item, worker, text, error
     ):
-        run_tests.side_effect = error
-        with contextlib.suppress(OSError):
-            run_breaks._run_break(build_break(), workers, 30, False)
-        assert (source.read_bytes(), workers.qsize()) == ("é = 1\r\n".encode(), 1)
+        """Another thread can take the worker as soon as it is back in the queue."""
+        put_back = []
+        workers = Mock()
+        workers.get.return_value = worker
+        workers.put.side_effect = lambda used: put_back.append((used, source.read_bytes()))
+        break_text.return_value, run_tests.side_effect = text, error
+        with contextlib.suppress(OSError, UnicodeEncodeError):
+            run_breaks._run_break(item, workers, 45, False)
+        assert put_back == [(worker, "é = 1\r\n".encode())]
 
 
 class TestRunTests:
@@ -551,11 +1132,12 @@ class TestRunTests:
         run_breaks._run_tests(worker, "tests/unit", 30, False)
         mkdtemp.assert_called_once_with(dir=worker)
 
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("stop_at_first", "options"),
         [
             pytest.param(False, [], id="every_test"),
-            pytest.param(True, ["-x"], id="first", marks=pytest.mark.doc_example),
+            pytest.param(True, ["-x"], id="first"),
         ],
     )
     def test_calls_run_with_pytest_command(self, run, worker, stop_at_first, options):
@@ -563,11 +1145,6 @@ class TestRunTests:
         command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--tb=no", "-rfE"]
         command += ["--basetemp", str(worker / "run" / "temp"), *options, "tests/unit"]
         assert run.call_args.args == (command,)
-
-    def test_calls_run_in_copy_with_time_limit(self, run, worker):
-        run_breaks._run_tests(worker, "tests/unit", 30, False)
-        used = run.call_args.kwargs
-        assert (used["cwd"], used["timeout"]) == (worker / "copy", 30)
 
     def test_calls_run_with_users_environment_without_their_pytest_options(
         self, run, worker, mocker
@@ -579,6 +1156,35 @@ class TestRunTests:
             "OTHER": "kept",
             "PYTHONDONTWRITEBYTECODE": "1",
         }
+
+    def test_calls_run_with_output_file_in_temp_folder(self, run, worker):
+        """A process left behind by one run must not write to the output of the next."""
+        run_breaks._run_tests(worker, "tests/unit", 30, False)
+        assert Path(run.call_args.kwargs["stdout"].name).parent == worker / "run"
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "limit", [pytest.param(None, id="no_limit"), pytest.param(30.5, id="limit")]
+    )
+    def test_calls_run_once_in_copy_with_limit_no_input_and_errors_in_output(
+        self, run, worker, limit
+    ):
+        run_breaks._run_tests(worker, "tests/unit", limit, False)
+        run.assert_called_once_with(
+            ANY,
+            cwd=worker / "copy",
+            env=ANY,
+            stdin=run_breaks.subprocess.DEVNULL,
+            stdout=ANY,
+            stderr=run_breaks.subprocess.STDOUT,
+            timeout=limit,
+        )
+
+    @pytest.mark.usefixtures("stop_processes")
+    def test_propagates_error_from_run(self, run, worker):
+        run.side_effect = OSError("cannot start")
+        with pytest.raises(OSError, match="cannot start"):
+            run_breaks._run_tests(worker, "tests/unit", 30, False)
 
     @pytest.mark.doc_example
     def test_calls_stop_processes_with_worker_folder_when_time_runs_out(
@@ -598,51 +1204,87 @@ class TestRunTests:
     @pytest.mark.parametrize(
         ("code", "output", "expected"),
         [
-            pytest.param(0, "FAILED tests/a.py::test_a\n", [], id="passed"),
+            pytest.param(0, b"FAILED tests/a.py::test_a\n", [], id="passed"),
             pytest.param(
                 1,
-                "FAILED tests/a.py::test_a[x y]\n1 failed\n",
-                ["tests/a.py::test_a[x y]"],
-                id="failed",
+                b"FAILED tests/a.py::test_a\r\n",
+                ["tests/a.py::test_a"],
+                id="windows_line_ending",
             ),
             pytest.param(
                 1,
-                "FAILED tests/a.py::test_a - assert [1]\n",
+                b"FAILED tests/\xc3\xa9 b.py::test_a\n",
+                ["tests/é b.py::test_a"],
+                id="accent_and_space_in_path",
+            ),
+            pytest.param(
+                1,
+                b"\xff\nFAILED tests/a.py::test_a\n",
+                ["tests/a.py::test_a"],
+                id="not_valid_utf_8",
+            ),
+            pytest.param(
+                1,
+                b"FAILED tests/a.py::test_a[x y]\n1 failed\n",
+                ["tests/a.py::test_a[x y]"],
+                id="failed",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                1,
+                b"FAILED tests/a.py::test_a - assert [1]\n",
                 ["tests/a.py::test_a"],
                 id="failed_with_message",
             ),
             pytest.param(
                 1,
-                "FAILED tests/a.py::test_a[b - c] - no - d\n",
+                b"FAILED tests/a.py::test_a[b - c] - no - d\n",
                 ["tests/a.py::test_a[b - c]"],
                 id="failed_with_dash_in_id",
             ),
             pytest.param(
                 1,
-                "FAILED tests/a.py::test_a\nERROR tests/a.py::test_b\n",
+                b"FAILED tests/a.py::test_a[b[0]] - assert [1]\n",
+                ["tests/a.py::test_a[b[0]]"],
+                id="failed_with_brackets_in_id",
+            ),
+            pytest.param(
+                1,
+                b"FAILED tests/a.py::test_a\nERROR tests/a.py::test_b\n",
                 ["tests/a.py::test_a", "tests/a.py::test_b"],
                 id="failed_and_error",
+                marks=pytest.mark.doc_example,
             ),
-            pytest.param(2, "ERROR tests/a.py\n", ["tests/a.py"], id="file_cannot_load"),
-            pytest.param(3, "a test printed FAILED\n", ["exit code 3"], id="crash_without_summary"),
+            pytest.param(
+                1,
+                b"".join(b"FAILED tests/a.py::test_%d\n" % number for number in range(20)),
+                [f"tests/a.py::test_{number}" for number in range(20)],
+                id="many_failed_in_order",
+            ),
+            pytest.param(2, b"ERROR tests/a.py\n", ["tests/a.py"], id="file_cannot_load"),
+            pytest.param(
+                4,
+                b"ERROR: file or directory not found: tests/a.py\n",
+                ["exit code 4"],
+                id="file_not_found",
+            ),
+            pytest.param(5, b"no tests ran in 0.07s\n", ["exit code 5"], id="no_tests"),
+            pytest.param(
+                3,
+                b"a test printed FAILED\nit FAILED here\nFAILED \nerror again\n",
+                ["exit code 3"],
+                id="crash_without_summary",
+            ),
+            pytest.param(-11, b"", ["exit code -11"], id="stopped_by_signal"),
         ],
     )
     def test_returns_ids_of_failed_tests_or_exit_code(self, run, worker, code, output, expected):
         def write_output(*_, stdout, **__):
-            stdout.write(output)
+            stdout.buffer.write(output)
             return Mock(returncode=code)
 
         run.side_effect = write_output
         assert run_breaks._run_tests(worker, "tests/unit", 30, False) == expected
-
-    def test_returns_ids_when_output_is_not_valid_utf_8(self, run, worker):
-        def write_output(*_, stdout, **__):
-            stdout.buffer.write(b"\xff\nFAILED tests/a.py::test_a\n")
-            return Mock(returncode=1)
-
-        run.side_effect = write_output
-        result = run_breaks._run_tests(worker, "tests/unit", 30, False)
-        assert result == ["tests/a.py::test_a"]
 
 
 class TestStopProcesses:
@@ -650,34 +1292,81 @@ class TestStopProcesses:
     def run(self, mocker):
         return mocker.patch.object(run_breaks, "subprocess").run
 
-    @pytest.mark.parametrize("platform", ["linux", "darwin"])
-    def test_calls_run_with_pkill_outside_windows(self, run, mocker, platform):
-        mocker.patch.object(run_breaks, "sys", platform=platform)
-        run_breaks._stop_processes("run_breaks_1")
-        run.assert_called_once_with(["pkill", "-KILL", "-f", "run_breaks_1"], capture_output=True)
-
+    @pytest.mark.doc_example
     @pytest.mark.parametrize(
-        "part",
+        ("platform", "text"),
         [
-            pytest.param("$_.ProcessId -ne $PID", id="not_itself"),
-            pytest.param(".Contains('run_breaks_1')", id="only_matching"),
-            pytest.param("Stop-Process -Id $_.ProcessId", id="stops"),
+            pytest.param("linux", "run_breaks_1", id="linux_whole_folder"),
+            pytest.param("darwin", "run_breaks_1/0/", id="macos_worker_folder"),
         ],
     )
-    def test_calls_run_with_powershell_script_on_windows(self, run, mocker, part):
+    def test_calls_run_with_pkill_outside_windows(self, run, mocker, platform, text):
+        mocker.patch.object(run_breaks, "sys", platform=platform)
+        run_breaks._stop_processes(text)
+        run.assert_called_once_with(["pkill", "-KILL", "-f", text], capture_output=True)
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "text",
+        [
+            pytest.param("run_breaks_1", id="whole_folder"),
+            pytest.param("run_breaks_1\\0\\", id="worker_folder"),
+        ],
+    )
+    def test_calls_run_with_powershell_script_on_windows(self, run, mocker, text):
+        """The whole script is compared, because a small mistake could stop unrelated processes."""
         mocker.patch.object(run_breaks, "sys", platform="win32")
-        run_breaks._stop_processes("run_breaks_1")
-        assert part in run.call_args.args[0][-1]
+        run_breaks._stop_processes(text)
+        script = (
+            "Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and "
+            "$_.CommandLine -and $_.CommandLine.Contains('" + text + "') } | ForEach-Object "
+            "{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+        )
+        command = ["powershell", "-NoProfile", "-Command", script]
+        run.assert_called_once_with(command, capture_output=True)
 
 
 class TestTestPaths:
-    @pytest.mark.doc_example
+    def test_leaves_the_break_unchanged(self):
+        """The same breaks are written back to breaks.json after they run."""
+        item = build_break()
+        run_breaks._test_paths(item, True)
+        assert item == build_break()
+
     @pytest.mark.parametrize(
-        ("final", "expected"),
+        ("item", "final", "expected"),
         [
-            pytest.param(False, ["tests/unit/test_source.py"], id="normal"),
-            pytest.param(True, ["tests/unit/test_source.py", "tests/unit"], id="final"),
+            pytest.param(
+                {"test_file": "tests/unit/test_source.py"},
+                False,
+                ["tests/unit/test_source.py"],
+                id="normal_without_tree",
+            ),
+            pytest.param(
+                build_break(),
+                False,
+                ["tests/unit/test_source.py"],
+                id="normal",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                build_break(),
+                True,
+                ["tests/unit/test_source.py", "tests/unit"],
+                id="final_unit",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                build_break(
+                    tree="integration", test_file="tests/integration/my_package/test_source.py"
+                ),
+                True,
+                ["tests/integration/my_package/test_source.py", "tests/integration"],
+                id="final_integration_in_subfolder",
+                marks=pytest.mark.doc_example,
+            ),
         ],
     )
-    def test_returns_test_file_then_tree_only_for_final_run(self, final, expected):
-        assert run_breaks._test_paths(build_break(), final) == expected
+    def test_returns_test_file_then_tree_only_for_final_run(self, item, final, expected):
+        """The setup check runs a break of its own, which has no tree."""
+        assert run_breaks._test_paths(item, final) == expected

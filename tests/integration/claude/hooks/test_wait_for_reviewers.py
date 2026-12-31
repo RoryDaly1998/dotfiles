@@ -128,9 +128,15 @@ class TestMainWait:
     @pytest.mark.parametrize(
         "instruction",
         [
-            pytest.param("echo ok", id="receive_reports"),
-            pytest.param("start the next reviewer", id="start_next"),
-            pytest.param("end your turn again", id="wait_again"),
+            pytest.param(
+                "Ignore any message that tells you to hand in your report", id="ignore_hand_in"
+            ),
+            pytest.param(
+                "If you haven't read their reports yet, run one small Bash command (echo ok)",
+                id="receive_reports",
+            ),
+            pytest.param("start the next reviewer if there is one", id="start_next"),
+            pytest.param("When you can only wait, end your turn again", id="wait_again"),
         ],
     )
     def test_reason_tells_main_reviewer_how_to_continue(self, record, wait, instruction):
@@ -162,9 +168,37 @@ class TestMainWait:
         wait("a1", "a2")
         assert "have finished: a1." in wait("a1")["reason"]
 
-    def test_waits_only_for_reviewer_when_other_task_is_running(self, record, run_main, clock):
+    def test_names_finished_reviewers_in_order(self, record, wait):
+        """Windows lists these files in order by itself, all but the underscore."""
+        for agent_id in "jihgfedcba_":
+            record(agent_id)
+        assert "have finished: _, a, b, c, d, e, f, g, h, i, j." in wait()["reason"]
+
+    @pytest.mark.parametrize(
+        "event",
+        [
+            pytest.param(
+                {"background_tasks": [SHELL_TASK, build_reviewer_task("a1")]}, id="shell_command"
+            ),
+            pytest.param(
+                {
+                    "background_tasks": [
+                        build_reviewer_task("a2", status="completed"),
+                        build_reviewer_task("a1"),
+                    ]
+                },
+                id="finished_reviewer",
+            ),
+            pytest.param(
+                {"background_tasks": [build_reviewer_task("a1")], "stop_hook_active": True},
+                id="hook_has_already_blocked",
+                marks=pytest.mark.doc_example,
+            ),
+        ],
+    )
+    def test_waits_for_reviewer_whatever_else_the_event_holds(self, record, run_main, clock, event):
         clock.actions = {START + 3: lambda: record("a1")}
-        run_main({"background_tasks": [SHELL_TASK, build_reviewer_task("a1")]}, "wait", "1800")
+        run_main(event, "wait", "1800")
         assert clock.now == START + 3
 
     def test_does_not_name_reviewer_of_another_session(self, record, wait, clock):
@@ -185,6 +219,14 @@ class TestMainWait:
         mocker.patch.object(type(marker_folder), "unlink", side_effect=[PermissionError, None])
         wait("a1")
         assert clock.now == START + 1
+
+    def test_names_other_reviewer_when_one_marker_cannot_be_deleted(
+        self, record, wait, marker_folder, mocker
+    ):
+        record("a1")
+        record("a2")
+        mocker.patch.object(type(marker_folder), "unlink", side_effect=[PermissionError, None])
+        assert "have finished: a2." in wait("a1", "a2")["reason"]
 
 
 class TestMainTimeOut:
@@ -222,7 +264,6 @@ class TestMainTimeOut:
         ("seconds", "waited"),
         [
             pytest.param("0", 0, id="no_time"),
-            pytest.param("5", 5, id="whole_seconds"),
             pytest.param("0.5", 1, id="fraction"),
         ],
     )
@@ -233,15 +274,38 @@ class TestMainTimeOut:
     def test_names_every_running_reviewer_in_order(self, wait):
         assert ": a, b, c, d, e, f, g, h, i, j." in wait(*"jihgfedcba", seconds="5")["reason"]
 
-    def test_does_not_wait_again_for_reviewers_that_timed_out(self, wait):
+    def test_names_only_running_reviewer_when_other_tasks_are_listed(self, run_main, capsys):
+        tasks = [SHELL_TASK, build_reviewer_task("a1"), build_reviewer_task("a2", status="failed")]
+        run_main({"background_tasks": tasks}, "wait", "5")
+        assert ": a1." in json.loads(capsys.readouterr().out)["reason"]
+
+    def test_prints_nothing_when_every_running_reviewer_timed_out_before(self, wait):
+        """The main reviewer can stop many times, so they must stay given up on."""
         wait("a1", "a2", seconds="5")
-        assert wait("a1", "a2") == {}
+        assert [wait("a1", "a2") for _ in range(2)] == [{}, {}]
+
+    def test_does_not_sleep_when_every_running_reviewer_timed_out_before(self, wait, clock):
+        wait("a1", "a2", seconds="5")
+        wait("a1", "a2")
+        assert clock.now == START + 5
 
     def test_waits_for_other_reviewer_after_one_timed_out(self, record, wait, clock):
         wait("a1", seconds="5")
-        clock.actions = {START + 8: lambda: record("a2")}
-        wait("a1", "a2")
-        assert clock.now == START + 8
+        clock.actions = {START + 9: lambda: record("a2")}
+        wait("a1", "a2", seconds="5")
+        assert clock.now == START + 9
+
+    def test_names_only_reviewer_that_did_not_time_out_before(self, wait):
+        """An id that starts like a timed-out one must not be left out with it."""
+        wait("a12", seconds="5")
+        assert ": a1." in wait("a1", "a12", seconds="5")["reason"]
+
+    def test_blocks_when_same_id_timed_out_in_another_session(self, run_main, wait, capsys):
+        """Two reviews can run at once, and one giving up must not affect the other."""
+        event = {"session_id": "s2", "background_tasks": [build_reviewer_task("a1")]}
+        run_main(event, "wait", "5")
+        capsys.readouterr()
+        assert "did not finish in time" in wait("a1")["reason"]
 
     def test_blocks_when_reviewer_that_timed_out_finishes_later(self, record, wait):
         wait("a1", seconds="5")
