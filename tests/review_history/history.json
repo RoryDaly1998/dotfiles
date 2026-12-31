@@ -1,0 +1,146 @@
+{
+  "tests/unit/claude/hooks/test_block_env_files.py::TestBlockOnCrash": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/unit/claude/hooks/test_block_env_files.py::TestMain": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/unit/claude/hooks/test_block_env_files.py::TestNamesEnvFile": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestMain": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestMarker": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestRunningReviewers": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestTakeFinished": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestWaitForReviewer": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestMain": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestBreakText": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestCheckSetup": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestFindProblem": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestFindProblems": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestMakeWorkers": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestParse": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestParseArguments": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestPrintResults": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestRunBreak": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestRunTests": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestStopProcesses": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestTestPaths": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/integration/claude/hooks/test_block_env_files.py::TestMainRead": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/integration/claude/hooks/test_block_env_files.py::TestMainSearch": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/integration/claude/hooks/test_block_env_files.py::TestMainCommand": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/integration/claude/hooks/test_block_env_files.py::TestMainOtherTool": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/integration/claude/hooks/test_block_env_files.py::TestMainScript": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/integration/claude/hooks/test_block_env_files.py::TestMainCrash": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/integration/claude/hooks/test_block_env_files.py::TestLoadingCrash": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/integration/claude/hooks/test_block_env_files.py::TestSettings": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/integration/claude/hooks/test_wait_for_reviewers.py::TestMainRecord": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/integration/claude/hooks/test_wait_for_reviewers.py::TestMainWaitForNobody": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/integration/claude/hooks/test_wait_for_reviewers.py::TestMainWait": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/integration/claude/hooks/test_wait_for_reviewers.py::TestMainTimeOut": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/integration/claude/hooks/test_wait_for_reviewers.py::TestMainScript": {
+    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
+    "skips": []
+  },
+  "tests/integration/claude/scripts/test_run_breaks.py::TestMainProblems": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/integration/claude/scripts/test_run_breaks.py::TestMainScript": {
+    "last_review": null,
+    "skips": []
+  }
+}
