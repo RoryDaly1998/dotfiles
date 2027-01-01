@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 
-import { describeCall, describeCount, listAgents } from '../../../../../../claude/skills/agents/hooks/agents.ts'
+import { describeCall, describeCount, listAgents, withFinished } from '../../../../../../claude/skills/agents/hooks/agents.ts'
 
 const NOW = Date.parse('2027-01-01T12:00:00Z')
 const SECOND = 1000
@@ -34,6 +34,7 @@ describe('describeCall', () => {
     ['one line for a pattern with line breaks', { tool: 'Grep', pattern: 'a\r\n  b\nc' }, 'searching for a b c'],
     ['the description for Agent', { tool: 'Agent', description: 'Read the docs' }, 'starting an agent: Read the docs'],
     ['the name for Skill', { tool: 'Skill', skill: 'dataviz' }, 'loading the skill dataviz'],
+    ['plain words for SubagentHandback', { tool: 'SubagentHandback' }, 'handing in its report'],
     ['the tool name for any other tool', { tool: 'WebSearch', query: 'news' }, 'using WebSearch'],
     ['only the last part of an MCP tool name', { tool: 'mcp__codegraph__codegraph_explore' }, 'using codegraph_explore'],
   ]
@@ -201,8 +202,8 @@ describe('listAgents', () => {
       ],
     ],
     [
-      'the agents of one that has finished at the top level',
-      [agent('a', { status: 'completed' }), agent('b', { parentId: 'a' }), agent('c', { parentId: 'b' })],
+      'an agent at the top level when the one that started it is not known',
+      [agent('b', { parentId: 'a' }), agent('c', { parentId: 'b' })],
       ['Task b', '└─ Task c'],
     ],
     [
@@ -215,6 +216,67 @@ describe('listAgents', () => {
   for (const [name, agents, expected] of treeCases) {
     test(`returns ${name}`, () => {
       assert.deepEqual(branches(agents), expected)
+    })
+  }
+
+  const finished = { status: 'completed' }
+  const finishedCases = [
+    [
+      'agents in the same place, with nothing joining them, when the top agent has finished',
+      [agent('a', finished), agent('b', { parentId: 'a' }), agent('c', { parentId: 'a' }), agent('d', { parentId: 'b' })],
+      [' ─ Task b', '   └─ Task d', ' ─ Task c'],
+    ],
+    [
+      'the line past a finished agent to a later one',
+      [agent('a'), agent('b', { parentId: 'a', ...finished }), agent('c', { parentId: 'a' }), agent('d', { parentId: 'b' })],
+      ['Task a', '│   ─ Task d', '└─ Task c'],
+    ],
+    [
+      'no line past a finished agent when nothing comes after it',
+      [agent('a'), agent('b', { parentId: 'a' }), agent('c', { parentId: 'a', ...finished }), agent('d', { parentId: 'c' })],
+      ['Task a', '└─ Task b', '    ─ Task d'],
+    ],
+    [
+      'the same depth when several agents above have finished',
+      [
+        agent('a'),
+        agent('b', { parentId: 'a', ...finished }),
+        agent('c', { parentId: 'b', ...finished }),
+        agent('d', { parentId: 'c' }),
+      ],
+      ['Task a', '       ─ Task d'],
+    ],
+    [
+      'nothing when every agent has finished',
+      [agent('a', finished), agent('b', { parentId: 'a', ...finished })],
+      [],
+    ],
+  ]
+
+  for (const [name, agents, expected] of finishedCases) {
+    test(`returns ${name}`, () => {
+      assert.deepEqual(branches(agents), expected)
+    })
+  }
+})
+
+describe('withFinished', () => {
+  const cases = [
+    ['the agents when none are known yet', [], [agent('a')], [agent('a')]],
+    ['the newest details of a known agent', [agent('a')], [agent('a', { tokenCount: 5 })], [agent('a', { tokenCount: 5 })]],
+    [
+      'a known agent that was dropped as finished',
+      [agent('a', { tokenCount: 5 }), agent('b')],
+      [agent('b')],
+      [agent('a', { tokenCount: 5, status: 'completed' }), agent('b')],
+    ],
+    ['a finished agent that runs again as running', [agent('a', { status: 'completed' })], [agent('a')], [agent('a')]],
+    ['every known agent as finished when the list is empty', [agent('a')], [], [agent('a', { status: 'completed' })]],
+  ]
+
+  for (const [name, known, agents, expected] of cases) {
+    test(`returns ${name}`, () => {
+      assert.deepEqual(withFinished(known, agents), expected)
     })
   }
 })

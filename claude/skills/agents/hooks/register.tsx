@@ -1,10 +1,18 @@
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { AgentInfo, EngineInterface, Register } from 'claude-code'
 
-import { describeCall, describeCount, listAgents } from './agents'
+import { describeCall, describeCount, listAgents, withFinished } from './agents'
 
 const doing = atom({ plugin: 'agents', key: 'doing' } as const, {})
 const isMinimised = atom({ plugin: 'agents', key: 'isMinimised' } as const, false)
+
+let known: AgentInfo[] = []
+
+const getAgents = async ($: EngineInterface): Promise<AgentInfo[]> => {
+  const agents = await $.agent.list()
+  known = withFinished(known, agents)
+  return known
+}
 
 export const register: Register = on => {
   let wasRunning = false
@@ -12,7 +20,7 @@ export const register: Register = on => {
   on('session.start', ($, e, next) => {
     // Redraws the times while agents run, and once more when the last one finishes.
     $.clock.every(2000, async () => {
-      const isRunning = listAgents(await $.agent.list(), {}, 0).length > 0
+      const isRunning = listAgents(await getAgents($), {}, 0).length > 0
       if (isRunning || wasRunning) $.ui.invalidate('ui.render')
       wasRunning = isRunning
     })
@@ -27,7 +35,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const agents = listAgents(await $.agent.list(), await read($, doing), await $.clock.now())
+    const agents = listAgents(await getAgents($), await read($, doing), await $.clock.now())
     const isSmall = await read($, isMinimised)
 
     if (e.props.hasSurvey || agents.length === 0) return next(e)
