@@ -4,6 +4,7 @@
 
 - **Python:** every test class. A review is a run of the `python-test-reviewer` agent, which checks one test class at a time.
 - **Shell:** every test file, both Pester and bats. A review is a full review of the file that the user asks Claude for, following the `shell-test-writing-and-refactoring` skill. No review agent does this.
+- **JavaScript and TypeScript:** every test file. A review is a full review of the file that the user asks Claude for, which looks for bugs in the code and breaks it on purpose to check the tests, as `python-test-reviewer` does. No review agent does this.
 
 Claude keeps the file up to date, not the review agent. An entry needs the commit made after the review, which does not exist yet when the review finishes.
 
@@ -23,6 +24,15 @@ The entry for a shell test file is named by its path:
 ```json
 "tests/scripts/sync.bats": {
   "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+  "skips": []
+}
+```
+
+The entry for a JavaScript or TypeScript test file is named by its path:
+
+```json
+"tests/unit/load.test.mjs": {
+  "last_review": {"date": "2027-01-01", "commit": "7e1f0c3"},
   "skips": []
 }
 ```
