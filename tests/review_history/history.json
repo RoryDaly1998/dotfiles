@@ -9,7 +9,7 @@
   },
   "tests/unit/claude/hooks/test_block_env_files.py::TestNamesEnvFile": {
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
-    "skips": []
+    "skips": ["2027-01-01"]
   },
   "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestMain": {
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
@@ -61,11 +61,11 @@
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestParse": {
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
-    "skips": []
+    "skips": ["2027-01-01"]
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestParseArguments": {
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
-    "skips": []
+    "skips": ["2027-01-01"]
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestPrintResults": {
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
@@ -81,7 +81,7 @@
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestStopProcesses": {
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
-    "skips": []
+    "skips": ["2027-01-01"]
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestSuffix": {
     "last_review": null,
@@ -101,7 +101,7 @@
   },
   "tests/integration/claude/hooks/test_block_env_files.py::TestMainRead": {
     "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
-    "skips": []
+    "skips": ["2027-01-01"]
   },
   "tests/integration/claude/hooks/test_block_env_files.py::TestMainSearch": {
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
@@ -109,7 +109,7 @@
   },
   "tests/integration/claude/hooks/test_block_env_files.py::TestMainCommand": {
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
-    "skips": []
+    "skips": ["2027-01-01"]
   },
   "tests/integration/claude/hooks/test_block_env_files.py::TestMainOtherTool": {
     "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
@@ -189,7 +189,7 @@
   },
   "tests/profile::dot-setup-claude": {
     "last_review": {"date": "2026-12-29", "commit": "4b26601"},
-    "skips": ["2026-12-31"]
+    "skips": ["2026-12-31", "2027-01-01"]
   },
   "tests/profile::dot-setup-computer": {
     "last_review": {"date": "2026-12-29", "commit": "4b26601"},
