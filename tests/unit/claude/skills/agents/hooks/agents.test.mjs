@@ -22,7 +22,7 @@ const branches = agents => listAgents(agents, {}, NOW).map(({ branch, name }) =>
 describe('describeCall', () => {
   const cases = [
     ['the file name for Read', { tool: 'Read', file_path: '/home/me/project/load.py' }, 'reading load.py'],
-    ['the file name of a Windows path', { tool: 'Read', file_path: 'C:\\project\\load.py' }, 'reading load.py'],
+    ['the file name of a Windows path', { tool: 'Read', file_path: 'C:\\project\\README.md' }, 'reading README.md'],
     ['the file name for Edit', { tool: 'Edit', file_path: '/project/load.py' }, 'editing load.py'],
     ['the file name for Write', { tool: 'Write', file_path: '/project/load.py' }, 'editing load.py'],
     ['the description for Bash', { tool: 'Bash', command: 'ls', description: 'List files' }, 'List files'],
@@ -30,7 +30,7 @@ describe('describeCall', () => {
     ['a general phrase for Bash without a description', { tool: 'Bash', command: 'ls' }, 'running a command'],
     ['a general phrase for a blank description', { tool: 'Bash', command: 'ls', description: ' ' }, 'running a command'],
     ['the pattern for Glob', { tool: 'Glob', pattern: '**/*.py' }, 'searching for **/*.py'],
-    ['the pattern for Grep', { tool: 'Grep', pattern: 'def main' }, 'searching for def main'],
+    ['the pattern for Grep', { tool: 'Grep', pattern: 'class JobStore|def main' }, 'searching for class JobStore|def main'],
     ['one line for a pattern with line breaks', { tool: 'Grep', pattern: 'a\r\n  b\nc' }, 'searching for a b c'],
     ['the description for Agent', { tool: 'Agent', description: 'Read the docs' }, 'starting an agent: Read the docs'],
     ['the name for Skill', { tool: 'Skill', skill: 'dataviz' }, 'loading the skill dataviz'],
@@ -62,10 +62,16 @@ describe('listAgents', () => {
     assert.deepEqual(listAgents([], {}, NOW), [])
   })
 
-  test('returns every part of a line', () => {
-    const agents = [agent('a', { startTime: NOW - 5 * SECOND, tokenCount: 41_200 })]
-    assert.deepEqual(listAgents(agents, { a: 'reading load.py', b: 'editing load.py' }, NOW), [
-      { branch: '', name: 'Task a', doing: 'reading load.py', time: '5s', tokens: '41k tokens' },
+  test('returns the details of each agent on its own line', () => {
+    const agents = [
+      agent('c', { startTime: NOW - 3 * MINUTE, tokenCount: 41_200 }),
+      agent('a', { startTime: NOW - 2 * MINUTE, tokenCount: 500, status: 'waiting' }),
+      agent('b', { startTime: NOW - 5 * SECOND, tokenCount: 2000, parentId: 'a' }),
+    ]
+    assert.deepEqual(listAgents(agents, { b: 'editing load.py', c: 'reading load.py' }, NOW), [
+      { branch: '', name: 'Task c', doing: 'reading load.py', time: '3m', tokens: '41k tokens' },
+      { branch: '', name: 'Task a', doing: 'waiting', time: '2m', tokens: '500 tokens' },
+      { branch: '└─ ', name: 'Task b', doing: 'editing load.py', time: '5s', tokens: '2k tokens' },
     ])
   })
 
@@ -83,9 +89,13 @@ describe('listAgents', () => {
     })
   }
 
+  test('returns a line for a running teammate', () => {
+    assert.deepEqual(branches([agent('a', { teammateId: 'a@team', kind: 'in_process_teammate' })]), ['Task a'])
+  })
+
   test('returns agents in the order they started', () => {
-    const agents = [agent('b', { startTime: NOW - 1 }), agent('c'), agent('a', { startTime: NOW - 2 })]
-    assert.deepEqual(branches(agents), ['Task a', 'Task b', 'Task c'])
+    const agents = [agent('a', { startTime: NOW - 1 }), agent('b'), agent('c', { startTime: NOW - 2 })]
+    assert.deepEqual(branches(agents), ['Task c', 'Task a', 'Task b'])
   })
 
   test('does not change the agents it is given', () => {
@@ -106,6 +116,7 @@ describe('listAgents', () => {
 
   const doingCases = [
     ['"working" before its first tool call', 'running', {}, 'working'],
+    ['"working" for an agent that has not started', 'pending', {}, 'working'],
     ['"waiting" in place of its last tool call', 'waiting', { a: 'reading load.py' }, 'waiting'],
   ]
 
@@ -135,6 +146,10 @@ describe('listAgents', () => {
     })
   }
 
+  test('returns a longer time when it is later', () => {
+    assert.equal(listAgents([agent('a')], {}, NOW + 2 * MINUTE)[0].time, '2m')
+  })
+
   for (const [tokenCount, expected] of [
     [0, '0 tokens'],
     [999, '999 tokens'],
@@ -151,9 +166,14 @@ describe('listAgents', () => {
   const treeCases = [
     ['one nested agent', [agent('a'), agent('b', { parentId: 'a' })], ['Task a', '└─ Task b']],
     [
-      'nested agents that started before the one above them was listed',
+      'a nested agent under one that started after it',
       [agent('b', { parentId: 'a', startTime: NOW - 1 }), agent('a')],
       ['Task a', '└─ Task b'],
+    ],
+    [
+      'nested agents in the order they started',
+      [agent('a', { startTime: NOW - 2 }), agent('b', { parentId: 'a' }), agent('c', { parentId: 'a', startTime: NOW - 1 })],
+      ['Task a', '├─ Task c', '└─ Task b'],
     ],
     [
       'several levels',
