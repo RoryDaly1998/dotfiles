@@ -73,7 +73,7 @@ Read these before you run the commands:
   - A hook stops Claude Code reading `.env` files. If the hook can't run, for example because it crashes or Python is missing, Claude Code blocks every file read and shell command until you fix it. Claude Code older than 2.1.295 only does this when the hook crashes after it starts.
   - Claude Code can't run git commands that change a repo, such as `commit`, `push`, `checkout` and `reset`.
   - Claude Code runs pytest, ruff, ty and `git diff` without asking. pytest runs the project's own code, so be careful in a repo you don't trust.
-  - A mod, `claude/skills/usage`, shows your 5-hour and weekly usage limits above the prompt. Mods are still early access, so a Claude Code update can break it.
+  - Two mods add to the space above the prompt. `claude/skills/usage` shows your 5-hour and weekly usage limits, and `claude/skills/agents` lists the running agents and what each one is doing. Mods are still early access, so a Claude Code update can break them.
   - Claude Code uses [CodeGraph](https://github.com/colbymchenry/codegraph), a code search tool, without asking. Setting it up adds an MCP server, a hook that runs on every prompt and a section in `~/.claude/CLAUDE.md`. It only works in projects where you have run `codegraph init`. Its anonymous usage statistics are turned off each time `dot-setup-claude` runs.
 - **`dot-setup-vscode` replaces your VS Code settings without asking.** It overwrites them with `vscode/settings.json`. `dot-setup-computer` runs it too.
 

@@ -1,0 +1,6 @@
+{
+  "name": "agents",
+  "version": "0.1.0",
+  "description": "Lists the running agents and what each one is doing, above the prompt.",
+  "types": "./types/index.d.ts"
+}
