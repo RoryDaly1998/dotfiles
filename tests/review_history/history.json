@@ -151,6 +151,10 @@
     "last_review": {"date": "2026-12-29", "commit": "4b26601"},
     "skips": ["2026-12-31"]
   },
+  "tests/unit/claude/skills/agents/hooks/agents.test.mjs": {
+    "last_review": null,
+    "skips": []
+  },
   "tests/unit/claude/skills/usage/hooks/limits.test.mjs": {
     "last_review": {"date": "2027-01-01", "commit": "c504ae4"},
     "skips": []
