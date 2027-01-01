@@ -1,0 +1,5 @@
+{
+  "name": "usage",
+  "version": "0.1.0",
+  "description": "Shows how much of the 5-hour and weekly usage limits is used, and when they reset, above the prompt."
+}
