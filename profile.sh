@@ -126,7 +126,7 @@ dot-python-check() {
 dot-setup-claude() {
   local folder merged current='{}' settings="$HOME/.claude/settings.json"
 
-  for folder in agents skills hooks scripts; do
+  for folder in agents skills hooks scripts review_history; do
     echo "-> Copying Claude Code $folder..."
     mkdir -p "$HOME/.claude/$folder"
     cp -R "$HOME/dotfiles/claude/$folder/." "$HOME/.claude/$folder" || { echo "Copying Claude Code $folder failed. Aborting."; return 1; }

@@ -903,6 +903,11 @@ setup() {
   [ -d "$HOME/.claude/scripts" ]
 }
 
+@test "dot-setup-claude: creates ~/.claude/review_history when it doesn't exist" {
+  dot-setup-claude
+  [ -d "$HOME/.claude/review_history" ]
+}
+
 @test "dot-setup-claude: copies every file in claude/agents, including nested folders" {
   dot-setup-claude
   [ -z "$(diff -r "$BATS_TEST_DIRNAME/../claude/agents" "$HOME/.claude/agents" 2>&1)" ]
@@ -921,6 +926,11 @@ setup() {
 @test "dot-setup-claude: copies every file in claude/scripts, including nested folders" {
   dot-setup-claude
   [ -z "$(diff -r "$BATS_TEST_DIRNAME/../claude/scripts" "$HOME/.claude/scripts" 2>&1)" ]
+}
+
+@test "dot-setup-claude: copies every file in claude/review_history, including nested folders" {
+  dot-setup-claude
+  [ -z "$(diff -r "$BATS_TEST_DIRNAME/../claude/review_history" "$HOME/.claude/review_history" 2>&1)" ]
 }
 
 @test "dot-setup-claude: reads the files from ~/dotfiles" {
@@ -961,6 +971,14 @@ setup() {
   [ "$status" -eq 0 ]
 }
 
+@test "dot-setup-claude: overwrites review_history/review_doc.md when it already exists" {
+  mkdir -p "$(dirname "$HOME/.claude/review_history/review_doc.md")"
+  echo "old" > "$HOME/.claude/review_history/review_doc.md"
+  dot-setup-claude
+  run cmp "$BATS_TEST_DIRNAME/../claude/review_history/review_doc.md" "$HOME/.claude/review_history/review_doc.md"
+  [ "$status" -eq 0 ]
+}
+
 @test "dot-setup-claude: keeps agents/mine.md, which is not in the repo" {
   mkdir -p "$(dirname "$HOME/.claude/agents/mine.md")"
   echo "mine" > "$HOME/.claude/agents/mine.md"
@@ -994,6 +1012,13 @@ setup() {
   echo "mine" > "$HOME/.claude/scripts/mine.py"
   dot-setup-claude
   [ "$(cat "$HOME/.claude/scripts/mine.py")" = "mine" ]
+}
+
+@test "dot-setup-claude: keeps review_history/mine.md, which is not in the repo" {
+  mkdir -p "$(dirname "$HOME/.claude/review_history/mine.md")"
+  echo "mine" > "$HOME/.claude/review_history/mine.md"
+  dot-setup-claude
+  [ "$(cat "$HOME/.claude/review_history/mine.md")" = "mine" ]
 }
 
 @test "dot-setup-claude: keeps CLAUDE.md, which is not in the repo" {
@@ -1034,6 +1059,12 @@ setup() {
   [ "${lines[${#lines[@]}-1]}" = "Copying Claude Code scripts failed. Aborting." ]
 }
 
+@test "dot-setup-claude: prints Copying Claude Code review_history failed. Aborting. when claude/review_history can't be copied" {
+  rm -r "$HOME/dotfiles/claude/review_history"
+  run dot-setup-claude
+  [ "${lines[${#lines[@]}-1]}" = "Copying Claude Code review_history failed. Aborting." ]
+}
+
 @test "dot-setup-claude: returns 1 when claude/agents can't be copied" {
   rm -r "$HOME/dotfiles/claude/agents"
   run dot-setup-claude
@@ -1054,6 +1085,12 @@ setup() {
 
 @test "dot-setup-claude: returns 1 when claude/scripts can't be copied" {
   rm -r "$HOME/dotfiles/claude/scripts"
+  run dot-setup-claude
+  [ "$status" -eq 1 ]
+}
+
+@test "dot-setup-claude: returns 1 when claude/review_history can't be copied" {
+  rm -r "$HOME/dotfiles/claude/review_history"
   run dot-setup-claude
   [ "$status" -eq 1 ]
 }
@@ -1084,6 +1121,14 @@ setup() {
 
 @test "dot-setup-claude: leaves settings.json unchanged when claude/scripts can't be copied" {
   rm -r "$HOME/dotfiles/claude/scripts"
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"model":"mine"}' > "$settings"
+  run dot-setup-claude
+  [ "$(cat "$settings")" = '{"model":"mine"}' ]
+}
+
+@test "dot-setup-claude: leaves settings.json unchanged when claude/review_history can't be copied" {
+  rm -r "$HOME/dotfiles/claude/review_history"
   mkdir -p "$HOME/.claude"
   printf '%s\n' '{"model":"mine"}' > "$settings"
   run dot-setup-claude
@@ -1564,7 +1609,7 @@ setup() {
 
 @test "dot-setup-claude: prints the step messages in order" {
   run dot-setup-claude
-  [ "$output" = "$(printf '%s\n' "-> Copying Claude Code agents..." "-> Copying Claude Code skills..." "-> Copying Claude Code hooks..." "-> Copying Claude Code scripts..." "-> Merging Claude Code settings..." "-> Turning off CodeGraph telemetry..." "-> Setting up CodeGraph in Claude Code...")" ]
+  [ "$output" = "$(printf '%s\n' "-> Copying Claude Code agents..." "-> Copying Claude Code skills..." "-> Copying Claude Code hooks..." "-> Copying Claude Code scripts..." "-> Copying Claude Code review_history..." "-> Merging Claude Code settings..." "-> Turning off CodeGraph telemetry..." "-> Setting up CodeGraph in Claude Code...")" ]
 }
 
 @test "dot-setup-claude: copies every file in claude/agents in zsh" {
@@ -1591,6 +1636,12 @@ setup() {
   [ -z "$(diff -r "$BATS_TEST_DIRNAME/../claude/scripts" "$HOME/.claude/scripts" 2>&1)" ]
 }
 
+@test "dot-setup-claude: copies every file in claude/review_history in zsh" {
+  command -v zsh > /dev/null || skip "zsh is not installed"
+  run zsh -c 'source "$1"; dot-setup-claude' _ "$profile"
+  [ -z "$(diff -r "$BATS_TEST_DIRNAME/../claude/review_history" "$HOME/.claude/review_history" 2>&1)" ]
+}
+
 @test "dot-setup-claude: merges settings.json in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   mkdir -p "$HOME/.claude"
@@ -1610,7 +1661,7 @@ setup() {
 @test "dot-setup-claude: prints the step messages in order in zsh" {
   command -v zsh > /dev/null || skip "zsh is not installed"
   run zsh -c 'source "$1"; dot-setup-claude' _ "$profile"
-  [ "$output" = "$(printf '%s\n' "-> Copying Claude Code agents..." "-> Copying Claude Code skills..." "-> Copying Claude Code hooks..." "-> Copying Claude Code scripts..." "-> Merging Claude Code settings..." "-> Turning off CodeGraph telemetry..." "-> Setting up CodeGraph in Claude Code...")" ]
+  [ "$output" = "$(printf '%s\n' "-> Copying Claude Code agents..." "-> Copying Claude Code skills..." "-> Copying Claude Code hooks..." "-> Copying Claude Code scripts..." "-> Copying Claude Code review_history..." "-> Merging Claude Code settings..." "-> Turning off CodeGraph telemetry..." "-> Setting up CodeGraph in Claude Code...")" ]
 }
 
 @test "dot-setup-computer: installs Homebrew when brew isn't found on macOS" {

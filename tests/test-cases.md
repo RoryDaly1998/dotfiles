@@ -223,13 +223,13 @@ The tests point `$HOME` at a test folder, so these cases are safe to run on any 
 
 The tests write their own short `claude/settings.json`, so editing the real one never breaks a test. On macOS and Linux the merge runs the real `jq`, because the merge is the logic being tested.
 
-- creates `~/.claude/agents`, `~/.claude/skills`, `~/.claude/hooks` and `~/.claude/scripts` when they don't exist
-- copies every file in `claude/agents`, `claude/skills`, `claude/hooks` and `claude/scripts`, including nested folders
-- overwrites an agent, skill, hook or script that already exists
-- keeps files that aren't in the repo: an agent, a skill in `skills/synced`, a file inside a skill with the same name, a hook, a script and `~/.claude/CLAUDE.md`
+- creates `~/.claude/agents`, `~/.claude/skills`, `~/.claude/hooks`, `~/.claude/scripts` and `~/.claude/review_history` when they don't exist
+- copies every file in `claude/agents`, `claude/skills`, `claude/hooks`, `claude/scripts` and `claude/review_history`, including nested folders
+- overwrites an agent, skill, hook, script or review history file that already exists
+- keeps files that aren't in the repo: an agent, a skill in `skills/synced`, a file inside a skill with the same name, a hook, a script, a file in `review_history` and `~/.claude/CLAUDE.md`
 - leaves the same files in the same folders when run again
-- prints `Copying Claude Code <folder> failed. Aborting.` when `claude/agents`, `claude/skills`, `claude/hooks` or `claude/scripts` can't be copied
-- leaves `settings.json` unchanged when `claude/agents`, `claude/skills`, `claude/hooks` or `claude/scripts` can't be copied
+- prints `Copying Claude Code <folder> failed. Aborting.` when `claude/agents`, `claude/skills`, `claude/hooks`, `claude/scripts` or `claude/review_history` can't be copied
+- leaves `settings.json` unchanged when `claude/agents`, `claude/skills`, `claude/hooks`, `claude/scripts` or `claude/review_history` can't be copied
 - prints that the hook script is missing when it is not in place
 - leaves `settings.json` unchanged, and doesn't create it, when the hook script is missing
 - creates `settings.json` with the repo's settings when it doesn't exist
@@ -264,7 +264,7 @@ The tests write their own short `claude/settings.json`, so editing the real one 
 if (Windows) {
 
 - reads the files from the folder `profile.ps1` was loaded from
-- copies files with the Hidden attribute from `claude/agents`, `claude/skills`, `claude/hooks` and `claude/scripts`
+- copies files with the Hidden attribute from `claude/agents`, `claude/skills`, `claude/hooks`, `claude/scripts` and `claude/review_history`
 - keeps settings nested 90 levels deep, close to PowerShell's limit of 100
 - writes `settings.json` without a byte order mark
 - does not run `codegraph` when it is missing
@@ -284,7 +284,7 @@ if (macOS, Linux) {
 - returns 1 when CodeGraph is missing
 - returns 1 when `settings.json` holds broken JSON, nothing, two JSON objects, a list, a string, `null`, an `env`, `hooks` or `permissions` setting that isn't an object, or a permission list that isn't a list
 - returns 1 when the repo's settings aren't valid JSON
-- copies every file in `claude/agents`, `claude/skills`, `claude/hooks` and `claude/scripts` in zsh
+- copies every file in `claude/agents`, `claude/skills`, `claude/hooks`, `claude/scripts` and `claude/review_history` in zsh
 - merges `settings.json` in zsh
 - leaves `settings.json` unchanged when it isn't valid JSON in zsh
 - prints the `->` step messages in order in zsh

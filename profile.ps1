@@ -144,7 +144,7 @@ function dot-setup-claude {
     $claude = "$HOME\.claude"
     $settingsPath = "$claude\settings.json"
 
-    foreach ($folder in 'agents', 'skills', 'hooks', 'scripts') {
+    foreach ($folder in 'agents', 'skills', 'hooks', 'scripts', 'review_history') {
         Write-Host "-> Copying Claude Code $folder..." -ForegroundColor Cyan
         New-Item -ItemType Directory -Force "$claude\$folder" | Out-Null
         Get-ChildItem "$PSScriptRoot\claude\$folder" -Force | Copy-Item -Destination "$claude\$folder" -Recurse -Force

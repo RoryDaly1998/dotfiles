@@ -135,6 +135,10 @@
     "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
     "skips": ["2026-12-31"]
   },
+  "tests/integration/claude/review_history/test_review_doc.py::TestReviewDoc": {
+    "last_review": null,
+    "skips": []
+  },
   "tests/integration/claude/scripts/test_run_breaks.py::TestMainProblems": {
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
     "skips": []

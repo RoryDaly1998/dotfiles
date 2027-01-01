@@ -794,6 +794,7 @@ Describe 'dot-setup-claude' {
         @{ Name = 'skills' }
         @{ Name = 'hooks' }
         @{ Name = 'scripts' }
+        @{ Name = 'review_history' }
     ) {
         dot-setup-claude 6>$null
         "$HOME\.claude\$Name" | Should -Exist
@@ -804,6 +805,7 @@ Describe 'dot-setup-claude' {
         @{ Name = 'skills' }
         @{ Name = 'hooks' }
         @{ Name = 'scripts' }
+        @{ Name = 'review_history' }
     ) {
         dot-setup-claude 6>$null
         Get-UncopiedFile "$repo\claude\$Name" "$HOME\.claude\$Name" | Should -BeNullOrEmpty
@@ -814,6 +816,7 @@ Describe 'dot-setup-claude' {
         @{ Name = 'skills' }
         @{ Name = 'hooks' }
         @{ Name = 'scripts' }
+        @{ Name = 'review_history' }
     ) {
         (New-Item -ItemType File "$copy\claude\$Name\marker.md").Attributes = 'Hidden'
         dot-setup-claude 6>$null
@@ -831,6 +834,7 @@ Describe 'dot-setup-claude' {
         @{ File = 'skills\documentation-writing\SKILL.md' }
         @{ File = 'hooks\block-env-files.py' }
         @{ File = 'scripts\run_breaks.py' }
+        @{ File = 'review_history\review_doc.md' }
     ) {
         New-Item -ItemType File -Force "$HOME\.claude\$File" -Value 'old' | Out-Null
         dot-setup-claude 6>$null
@@ -843,6 +847,7 @@ Describe 'dot-setup-claude' {
         @{ File = 'skills\documentation-writing\mine.md' }
         @{ File = 'hooks\mine.py' }
         @{ File = 'scripts\mine.py' }
+        @{ File = 'review_history\mine.md' }
         @{ File = 'CLAUDE.md' }
     ) {
         New-Item -ItemType File -Force "$HOME\.claude\$File" -Value 'mine' | Out-Null
@@ -862,6 +867,7 @@ Describe 'dot-setup-claude' {
         @{ Name = 'skills' }
         @{ Name = 'hooks' }
         @{ Name = 'scripts' }
+        @{ Name = 'review_history' }
     ) {
         Remove-Item "$copy\claude\$Name" -Recurse
         $output = dot-setup-claude 6>&1 2>$null | ForEach-Object { "$_" }
@@ -873,6 +879,7 @@ Describe 'dot-setup-claude' {
         @{ Name = 'skills' }
         @{ Name = 'hooks' }
         @{ Name = 'scripts' }
+        @{ Name = 'review_history' }
     ) {
         Remove-Item "$copy\claude\$Name" -Recurse
         Set-ExistingSetting '{"model":"mine"}'
@@ -1128,7 +1135,7 @@ Describe 'dot-setup-claude' {
 
     It 'prints the step messages in order' {
         $output = dot-setup-claude 6>&1 | ForEach-Object { "$_" }
-        ($output -join "`n") | Should -BeExactly ('-> Copying Claude Code agents...', '-> Copying Claude Code skills...', '-> Copying Claude Code hooks...', '-> Copying Claude Code scripts...', '-> Merging Claude Code settings...', '-> Turning off CodeGraph telemetry...', '-> Setting up CodeGraph in Claude Code...' -join "`n")
+        ($output -join "`n") | Should -BeExactly ('-> Copying Claude Code agents...', '-> Copying Claude Code skills...', '-> Copying Claude Code hooks...', '-> Copying Claude Code scripts...', '-> Copying Claude Code review_history...', '-> Merging Claude Code settings...', '-> Turning off CodeGraph telemetry...', '-> Setting up CodeGraph in Claude Code...' -join "`n")
     }
 }
 
