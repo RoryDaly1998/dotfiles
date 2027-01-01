@@ -60,7 +60,7 @@ export const listAgents = (agents: AgentInfo[], doing: Doing, now: number): Line
 
   const lineFor = (agent: AgentInfo, branch: string): Line => ({
     branch,
-    name: onOneLine(agent.description || agent.type),
+    name: onOneLine(agent.description) || onOneLine(agent.type),
     doing: agent.status === 'waiting' ? 'waiting' : (doing[agent.id] ?? 'working'),
     time: timeSince(now - agent.startTime),
     tokens: `${agent.tokenCount < 1000 ? agent.tokenCount : `${Math.round(agent.tokenCount / 1000)}k`} tokens`,

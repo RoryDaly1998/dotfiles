@@ -25,7 +25,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, NamedTuple
 
-JAVASCRIPT = ("js", "mjs", "cjs", "ts", "mts", "cts")
+TYPESCRIPT = ("ts", "mts", "cts")
+JAVASCRIPT = ("js", "mjs", "cjs", *TYPESCRIPT)
 PARSE_ERRORS = (SyntaxError, ValueError)
 POWERSHELL = "pwsh" if shutil.which("pwsh") else "powershell"
 SMALLEST_LIMIT_SECONDS = 30
@@ -38,10 +39,13 @@ UNLOADABLE = {
     **dict.fromkeys(JAVASCRIPT, "throw new Error()"),
 }
 
+# Node can't load a plain JavaScript file with types in it, so they are only removed when this is
+# run with the argument "typescript".
 NODE_CHECK = """
-const text = require("fs").readFileSync(0, "utf8")
+let text = require("fs").readFileSync(0, "utf8")
 try {
-  new (require("vm").SourceTextModule)(require("module").stripTypeScriptTypes(text))
+  if (process.argv[1] === "typescript") text = require("module").stripTypeScriptTypes(text)
+  new (require("vm").SourceTextModule)(text)
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1
@@ -56,14 +60,15 @@ $problems | ForEach-Object { [Console]::Error.WriteLine($_.Message) }
 exit $problems.Count
 """
 
+NODE_COMMAND = ["node", "--no-warnings", "--experimental-vm-modules", "-e", NODE_CHECK]
+
 # Commands that read code and fail if its syntax is wrong, without running it. Python is checked in
 # _parse.
 SYNTAX_CHECKS = {
     "ps1": [POWERSHELL, "-NoProfile", "-Command", POWERSHELL_CHECK],
     "sh": ["bash", "-n"],
-    **dict.fromkeys(
-        JAVASCRIPT, ["node", "--no-warnings", "--experimental-vm-modules", "-e", NODE_CHECK]
-    ),
+    **dict.fromkeys(JAVASCRIPT, NODE_COMMAND),
+    **dict.fromkeys(TYPESCRIPT, [*NODE_COMMAND, "typescript"]),
 }
 
 PESTER_RUN = """
@@ -404,6 +409,8 @@ def _syntax_error(file: str, text: str) -> str | None:
     if (command := SYNTAX_CHECKS.get(_suffix(file))) is None:
         return None
 
+    # PowerShell 7 can refuse correct code that starts with a byte order mark.
+    text = text.removeprefix("\ufeff")
     result = subprocess.run(command, input=text, capture_output=True, text=True, encoding="utf-8")
     return result.stderr.strip() if result.returncode else None
 

@@ -1658,6 +1658,25 @@ class TestSyntaxError:
         run_breaks._syntax_error(file, "text")
         assert run.call_args.args[0][:2] == command
 
+    @pytest.mark.parametrize(
+        ("file", "expected"),
+        [
+            pytest.param("a.js", False, id="js"),
+            pytest.param("a.mjs", False, id="mjs"),
+            pytest.param("a.cjs", False, id="cjs"),
+            pytest.param("a.ts", True, id="ts"),
+            pytest.param("a.mts", True, id="mts"),
+            pytest.param("a.cts", True, id="cts"),
+        ],
+    )
+    def test_calls_run_with_typescript_only_for_typescript_files(self, run, file, expected):
+        run_breaks._syntax_error(file, "text")
+        assert (run.call_args.args[0][-1] == "typescript") is expected
+
+    def test_calls_run_without_byte_order_mark(self, run):
+        run_breaks._syntax_error("a.ps1", "\ufefftext")
+        assert run.call_args.kwargs["input"] == "text"
+
     def test_calls_run_with_text_as_input(self, run):
         run_breaks._syntax_error("a.sh", "é")
         run.assert_called_once_with(

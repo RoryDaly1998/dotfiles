@@ -106,6 +106,7 @@ describe('listAgents', () => {
 
   const nameCases = [
     ['the type when there is no description', { description: '' }, 'Explore'],
+    ['the type when the description is only spaces', { description: '  ' }, 'Explore'],
     ['one line for a description with line breaks', { description: 'Read\n  the docs\n' }, 'Read the docs'],
   ]
 
