@@ -29,6 +29,16 @@ class TestMainProblems:
             ),
             pytest.param(build_break("bad", runs=0), "bad: runs must be at least 1", id="no_runs"),
             pytest.param(
+                build_break("bad", test_file="tests/unit/test_source.txt"),
+                "bad: no test tool runs tests/unit/test_source.txt",
+                id="no_test_tool",
+            ),
+            pytest.param(
+                build_break("bad", filter="test_a"),
+                "bad: pytest tests can't have a filter",
+                id="filter_for_pytest",
+            ),
+            pytest.param(
                 build_break("bad", old="missing"),
                 "bad: the old text is in the file 0 times",
                 id="old_text_missing",

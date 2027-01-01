@@ -3,16 +3,16 @@
 [history.json](history.json) records when each part of the tests was last reviewed, so it is easy to see which parts have changed since and may need a new review. These get an entry each:
 
 <!-- only for Python -->
-- **Python:** every test class. A review is a run of the `python-test-reviewer` agent, which checks one test class at a time.
+- **Python:** every test class.
 <!-- end -->
 <!-- only for shell -->
-- **Shell:** every test file, both Pester and bats. A review is a full review of the file that the user asks Claude for, following the `shell-test-writing-and-refactoring` skill. No review agent does this.
+- **Shell:** every function of a script, with its Pester and bats tests together. Tests of a script as a whole, outside any function, get one too.
 <!-- end -->
 <!-- only for JavaScript -->
-- **JavaScript and TypeScript:** every test file. A review is a full review of the file that the user asks Claude for, which looks for bugs in the code and breaks it on purpose to check the tests, as `python-test-reviewer` does. No review agent does this.
+- **JavaScript and TypeScript:** every test file.
 <!-- end -->
 
-Claude keeps the file up to date, not the review agent. An entry needs the commit made after the review, which does not exist yet when the review finishes.
+A review is a run of the `test-reviewer` agent, or a review that Claude does itself in the same way. Claude keeps the file up to date, not the review agent. An entry needs the commit made after the review, which does not exist yet when the review finishes.
 
 ## 1. What an entry holds
 
@@ -28,10 +28,10 @@ The entry for a Python test class is named by its file and class, as pytest name
 
 <!-- end -->
 <!-- only for shell -->
-The entry for a shell test file is named by its path:
+The entry for a shell function is named by the path of its test files without their endings, and the function. This one covers `tests/scripts/sync.Tests.ps1` and `tests/scripts/sync.bats`:
 
 ```json
-"tests/scripts/sync.bats": {
+"tests/scripts/sync::sync-repo": {
   "last_review": {"date": "2026-12-29", "commit": "4b26601"},
   "skips": []
 }

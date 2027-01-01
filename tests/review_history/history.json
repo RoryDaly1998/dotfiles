@@ -43,6 +43,10 @@
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
     "skips": []
   },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestCommand": {
+    "last_review": null,
+    "skips": []
+  },
   "tests/unit/claude/scripts/test_run_breaks.py::TestFindProblem": {
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
     "skips": []
@@ -79,8 +83,20 @@
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
     "skips": []
   },
-  "tests/unit/claude/scripts/test_run_breaks.py::TestTestPaths": {
+  "tests/unit/claude/scripts/test_run_breaks.py::TestSuffix": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestSyntaxError": {
+    "last_review": null,
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestTargets": {
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
+    "skips": []
+  },
+  "tests/unit/claude/scripts/test_run_breaks.py::TestTool": {
+    "last_review": null,
     "skips": []
   },
   "tests/integration/claude/hooks/test_block_env_files.py::TestMainRead": {
@@ -143,11 +159,55 @@
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
     "skips": []
   },
-  "tests/profile.Tests.ps1": {
+  "tests/profile::dot-view": {
     "last_review": {"date": "2026-12-29", "commit": "4b26601"},
     "skips": ["2026-12-31"]
   },
-  "tests/profile.bats": {
+  "tests/profile::dot-commit": {
+    "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+    "skips": ["2026-12-31"]
+  },
+  "tests/profile::dot-help": {
+    "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+    "skips": ["2026-12-31"]
+  },
+  "tests/profile::dot-new-python": {
+    "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+    "skips": ["2026-12-31"]
+  },
+  "tests/profile::dot-new-shell": {
+    "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+    "skips": ["2026-12-31"]
+  },
+  "tests/profile::dot-publish-repo": {
+    "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+    "skips": ["2026-12-31"]
+  },
+  "tests/profile::dot-python-check": {
+    "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+    "skips": ["2026-12-31"]
+  },
+  "tests/profile::dot-setup-claude": {
+    "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+    "skips": ["2026-12-31"]
+  },
+  "tests/profile::dot-setup-computer": {
+    "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+    "skips": ["2026-12-31"]
+  },
+  "tests/profile::dot-setup-vscode": {
+    "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+    "skips": ["2026-12-31"]
+  },
+  "tests/profile::dot-upgrade-apps": {
+    "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+    "skips": ["2026-12-31"]
+  },
+  "tests/profile::dot-venv": {
+    "last_review": {"date": "2026-12-29", "commit": "4b26601"},
+    "skips": ["2026-12-31"]
+  },
+  "tests/profile::profile.sh": {
     "last_review": {"date": "2026-12-29", "commit": "4b26601"},
     "skips": ["2026-12-31"]
   },

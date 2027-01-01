@@ -228,18 +228,14 @@ class TestIsReviewerRunning:
             pytest.param(
                 {
                     "background_tasks": [
-                        build_reviewer_task("a1", agent_type="my-python-test-class-reviewer")
+                        build_reviewer_task("a1", agent_type="my-test-sub-reviewer")
                     ]
                 },
                 False,
                 id="agent_type_with_prefix",
             ),
             pytest.param(
-                {
-                    "background_tasks": [
-                        build_reviewer_task("a1", agent_type="python-test-class-reviewer-2")
-                    ]
-                },
+                {"background_tasks": [build_reviewer_task("a1", agent_type="test-sub-reviewer-2")]},
                 False,
                 id="agent_type_with_suffix",
             ),
@@ -254,7 +250,7 @@ class TestIsReviewerRunning:
                 id="failed_reviewer",
             ),
             pytest.param(
-                {"background_tasks": [{"id": "a1", "agent_type": "python-test-class-reviewer"}]},
+                {"background_tasks": [{"id": "a1", "agent_type": "test-sub-reviewer"}]},
                 False,
                 id="reviewer_without_status",
             ),

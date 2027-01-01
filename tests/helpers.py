@@ -25,7 +25,7 @@ def build_reviewer_task(task_id, **changes):
         "id": task_id,
         "type": "subagent",
         "status": "running",
-        "agent_type": "python-test-class-reviewer",
+        "agent_type": "test-sub-reviewer",
     } | changes
 
 

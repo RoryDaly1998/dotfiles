@@ -1,8 +1,8 @@
-"""Stop hook: keep python-test-reviewer running, and wake it each time a reviewer finishes.
+"""Stop hook: keep test-reviewer running, and wake it each time a reviewer finishes.
 
-The reviewers run in the background, and Claude Code doesn't keep python-test-reviewer running until
-they finish. python-test-class-reviewer runs "record" when it stops, which leaves a marker file.
-python-test-reviewer runs "wait <seconds>" when it stops. That waits for the next marker, deletes it
+The reviewers run in the background, and Claude Code doesn't keep test-reviewer running until
+they finish. test-sub-reviewer runs "record" when it stops, which leaves a marker file.
+test-reviewer runs "wait <seconds>" when it stops. That waits for the next marker, deletes it
 and sends the main reviewer back to read the report. If no reviewer finishes in time, it sends the
 main reviewer back to run one command and then wait again.
 
@@ -60,7 +60,7 @@ def _finished_markers(session_id: str) -> list[Path]:
 def _is_reviewer_running(event: dict[str, Any]) -> bool:
     """Return whether any reviewer is still running."""
     return any(
-        task.get("agent_type") == "python-test-class-reviewer" and task.get("status") == "running"
+        task.get("agent_type") == "test-sub-reviewer" and task.get("status") == "running"
         for task in event.get("background_tasks") or []
     )
 

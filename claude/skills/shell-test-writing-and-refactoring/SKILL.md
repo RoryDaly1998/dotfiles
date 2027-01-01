@@ -1,11 +1,11 @@
 ---
 name: shell-test-writing-and-refactoring
-description: Rules for writing, refactoring or reviewing tests for PowerShell scripts (Pester 6) and bash/zsh scripts (bats-core) - layout, one group per function, ordering, stubbing every external command, full coverage, and breaking the code safely to check the tests. Use only when writing, extending, refactoring or reviewing tests; not for writing script code.
+description: Rules for writing or refactoring tests for PowerShell scripts (Pester 6) and bash/zsh scripts (bats-core) - layout, one group per function, ordering, stubbing every external command, full coverage, and breaking the code safely to check the tests. Use only when writing, extending or refactoring tests; not for writing script code.
 ---
 
 # Shell and PowerShell test writing and refactoring
 
-Follow every rule below when writing new tests, or refactoring or reviewing existing ones.
+Follow every rule below when writing new tests or refactoring existing ones.
 
 ## 1. Intended behaviour comes first
 
@@ -54,7 +54,7 @@ For every function, cover:
 
 ## 6. Breaking the code to check the tests
 
-Do this when writing, reviewing, merging or removing tests, but not when only renaming or moving them. bats can't measure coverage by itself, so breaks are the main way to find what the tests miss.
+Do this when writing, merging or removing tests, but not when only renaming or moving them. bats can't measure coverage by itself, so breaks are the main way to find what the tests miss.
 
 **A break can run a real command.** If a break sends the code down another path, it reaches commands that the test never stubbed. For example, a test that fakes macOS stubs `brew`, but breaking the OS check makes the script run the real `sudo apt-get`. So set up §6.1 before the first break, every time.
 
@@ -135,24 +135,7 @@ pwsh -NoProfile -Command 'Invoke-Pester tests'
 - Apply every rule above. Coverage must never go down.
 - Never change an expected value to match the code without confirming the intended behaviour.
 
-## 8. Reviewing existing tests
-
-- **One agent reviews all the tests for a script,** and both versions if it has a `.sh` and a `.ps1`. Don't split a script's tests between agents.
-- **Never commit, and never change the script.** Report a possible bug with an example, and don't write a test that fits the wrong behaviour.
-- **Build and check every change in a copy,** then copy only the finished test files into the project. First check that nobody has changed them in the meantime.
-- **Follow the repo's `CLAUDE.md` if it limits which tests run locally.** Wherever this section or §6 says to run tests, run only what it allows, and say in the report what was left to CI.
-
-Steps:
-
-1. Run the full suite for every shell, and the linters. Record the results and the number of tests. If a test already fails, stop and report it.
-2. List the intended behaviour of each function from the README, the plan and the comments in the script. Compare the list with the tests, and check every test against every rule in this skill.
-3. **Compare the two versions of the script's tests.** A behaviour tested in one shell but not in the other is a gap, unless the scripts are meant to differ there.
-4. Break the code as in §6 **before changing any test.** Save each break: the file, the old text, the new text and the tests that caught it.
-5. Make the changes, then run every saved break again.
-6. Run the full suite and the linters again, and account for every difference in the number of tests.
-7. Report what was added, changed and removed, with the break that proves each removal. List the breaks caught before and after, the breaks not caught or not run and why, functions with no tests, possible bugs, and questions. Say which shells or tests could not be run on this computer.
-
-## 9. Workflow
+## 8. Workflow
 
 1. Read the function and list its arguments, branches and failure paths before writing any test.
 2. Resolve any unknown intended behaviour with the user.

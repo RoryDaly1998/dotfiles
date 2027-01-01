@@ -1,8 +1,9 @@
 """Run deliberate mistakes ("breaks") against the tests and save which tests catch each one.
 
-python-test-class-reviewer and python-test-reviewer describe the breaks.json file and how to use
-this. Every break is checked before any test runs, so one bad break can't stop a long run partway.
-The tests run in temporary copies of the given folder, which is never changed itself.
+test-sub-reviewer and test-reviewer describe the breaks.json file and how to use this. Every break
+is checked before any test runs, so one bad break can't stop a long run partway. The tests run in
+temporary copies of the given folder, which is never changed itself. The name of a test file says
+which tool runs it: pytest, Node's test runner, Pester or bats.
 
 It must also run on the Python version of the project under review, which can be older than this
 repo's.
@@ -22,10 +23,82 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
+JAVASCRIPT = ("js", "mjs", "cjs", "ts", "mts", "cts")
 PARSE_ERRORS = (SyntaxError, ValueError)
+POWERSHELL = "pwsh" if shutil.which("pwsh") else "powershell"
 SMALLEST_LIMIT_SECONDS = 30
+
+# What a source file holds instead of its own code when it must not load.
+UNLOADABLE = {
+    "py": "raise RuntimeError",
+    "ps1": "throw 'broken'",
+    "sh": "exit 1",
+    **dict.fromkeys(JAVASCRIPT, "throw new Error()"),
+}
+
+NODE_CHECK = """
+const text = require("fs").readFileSync(0, "utf8")
+try {
+  new (require("vm").SourceTextModule)(require("module").stripTypeScriptTypes(text))
+} catch (error) {
+  console.error(error.message)
+  process.exitCode = 1
+}
+"""
+
+POWERSHELL_CHECK = """
+$problems = $null
+$text = [Console]::In.ReadToEnd()
+[void][Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$problems)
+$problems | ForEach-Object { [Console]::Error.WriteLine($_.Message) }
+exit $problems.Count
+"""
+
+# Commands that read code and fail if its syntax is wrong, without running it. Python is checked in
+# _parse.
+SYNTAX_CHECKS = {
+    "ps1": [POWERSHELL, "-NoProfile", "-Command", POWERSHELL_CHECK],
+    "sh": ["bash", "-n"],
+    **dict.fromkeys(
+        JAVASCRIPT, ["node", "--no-warnings", "--experimental-vm-modules", "-e", NODE_CHECK]
+    ),
+}
+
+PESTER_RUN = """
+$config = New-PesterConfiguration
+$config.Run.Path = '{path}'
+$config.Run.PassThru = $true
+$config.Run.SkipRemainingOnFailure = '{skip}'
+$config.Output.Verbosity = 'None'
+$config.Filter.FullName = '{filter}'
+$result = Invoke-Pester -Configuration $config
+$result.Failed | ForEach-Object {{ 'FAILED ' + $_.ExpandedPath }}
+$result.FailedContainers | ForEach-Object {{ 'FAILED ' + $_.Item }}
+exit [int]($result.Result -ne 'Passed')
+"""
+
+# The lines in each tool's output that name a failed test. A pytest id can have any text in square
+# brackets, even the " - " that comes before a message.
+FAILED_LINES = {
+    "pytest": r"^(?:FAILED|ERROR) ([^\[\n]+?(?:\[.*?\])?)(?: - .*)?$",
+    "node": r"^ *not ok \d+ - (.*)$",
+    "Pester": r"^FAILED (.*)$",
+    "bats": r"^not ok \d+ (.*)$",
+}
+
+
+class Target(NamedTuple):
+    """The tests to run for a break: a file or a folder, and the tool that runs it.
+
+    The filter picks tests by name, for when a whole file is too slow. It uses the tool's own
+    syntax, and only Pester and bats have one.
+    """
+
+    tool: str
+    path: str
+    filter: str = ""
 
 
 def main() -> None:
@@ -74,26 +147,54 @@ def _check_setup(
     worker = workers.get()
     slowest = 0.0
 
-    for path in sorted({path for item in breaks for path in _test_paths(item, final)}):
+    for target in sorted({target for item in breaks for target in _targets(item, final)}):
         started = time.monotonic()
 
-        if failed := _run_tests(worker, path, None, final):
-            sys.exit(f"{path} already fails without a break: {', '.join(failed)}")
+        if failed := _run_tests(worker, target, None, final):
+            sys.exit(f"{target.path} already fails without a break: {', '.join(failed)}")
 
         slowest = max(slowest, time.monotonic() - started)
 
     workers.put(worker)
     limit = max(SMALLEST_LIMIT_SECONDS, 10 * slowest)
 
-    for file, test_file in sorted({(item["file"], item["test_file"]) for item in breaks}):
-        if file.endswith(".py"):
-            text = (worker / "copy" / file).read_text(encoding="utf-8")
-            item = {"file": file, "test_file": test_file, "old": text, "new": "raise RuntimeError"}
+    for file, target in sorted({(item["file"], _targets(item, False)[0]) for item in breaks}):
+        if new := UNLOADABLE.get(_suffix(file)):
+            old = (worker / "copy" / file).read_text(encoding="utf-8")
+            item = {"file": file, "test_file": target.path, "filter": target.filter}
 
-            if not _run_break(item, workers, limit, final=False):
-                sys.exit(f"{test_file} still passes when {file} can't load, so it doesn't test it.")
+            if not _run_break(item | {"old": old, "new": new}, workers, limit, final=False):
+                sys.exit(
+                    f"{target.path} still passes when {file} can't load, so it doesn't test it."
+                )
 
     return limit
+
+
+def _command(target: Target, worker: Path, folder: Path, stop_at_first: bool) -> list[str]:
+    """Return the command that runs the tests in a worker's copy.
+
+    It always has the path of the worker in it, because _stop_processes looks for that.
+    """
+    path = worker / "copy" / target.path
+
+    if target.tool == "node":
+        names = f"{{{','.join(JAVASCRIPT)}}}"
+        pattern = path if path.is_file() else path / "**" / f"*.test.{names}"
+        return ["node", "--test", "--test-reporter=tap", str(pattern)]
+
+    if target.tool == "Pester":
+        quoted = {"path": str(path).replace("'", "''"), "filter": target.filter.replace("'", "''")}
+        script = PESTER_RUN.format(skip="Run" if stop_at_first else "None", **quoted)
+        return [POWERSHELL, "-NoProfile", "-Command", script]
+
+    if target.tool == "bats":
+        chosen = ["--filter", target.filter] if target.filter else []
+        return ["bats", "--tap", "--recursive", *chosen, str(path)]
+
+    command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--tb=no", "-rfE"]
+    command += ["--color=no", "--basetemp", str(folder / "temp")]
+    return [*command, *(["-x"] if stop_at_first else []), target.path]
 
 
 def _find_problem(item: dict[str, Any], folder: Path) -> str | None:
@@ -107,17 +208,29 @@ def _find_problem(item: dict[str, Any], folder: Path) -> str | None:
     if item.get("runs", 1) < 1:
         return "runs must be at least 1"
 
+    if (tool := _tool(item["test_file"])) is None:
+        return f"no test tool runs {item['test_file']}"
+
+    if item.get("filter") and tool not in ("Pester", "bats"):
+        return f"{tool} tests can't have a filter"
+
     text = (folder / path).read_text(encoding="utf-8")
 
     if (count := text.count(item["old"])) != 1:
         return f"the old text is in the file {count} times, not once"
 
+    broken = _break_text(item, folder)
+
     try:
-        same = _parse(item["file"], text) == _parse(item["file"], _break_text(item, folder))
+        same = _parse(item["file"], text) == _parse(item["file"], broken)
     except PARSE_ERRORS as error:
         return f"the broken file isn't valid: {error}"
 
-    return "it doesn't change what the file does" if same else None
+    if same:
+        return "it doesn't change what the file does"
+
+    error = _syntax_error(item["file"], broken)
+    return f"the broken file isn't valid: {error}" if error else None
 
 
 def _find_problems(
@@ -165,7 +278,7 @@ def _parse_arguments() -> argparse.Namespace:
     parser.add_argument("breaks", type=Path, help="the breaks.json file, which is updated")
     parser.add_argument("folder", type=Path, help="the copy of the project to test")
     parser.add_argument("field", choices=["caught_before", "caught_after"], help="where to save")
-    parser.add_argument("processes", type=int, help="how many pytest processes to run at once")
+    parser.add_argument("processes", type=int, help="how many test processes to run at once")
     parser.add_argument("names", nargs="*", help="run only the breaks with these names")
     parser.add_argument(
         "--final",
@@ -204,8 +317,8 @@ def _run_break(
     try:
         source.write_text(_break_text(item, worker / "copy"), encoding="utf-8", newline="\n")
 
-        for path in _test_paths(item, final):
-            runs = [_run_tests(worker, path, limit, final) for _ in range(item.get("runs", 1))]
+        for target in _targets(item, final):
+            runs = [_run_tests(worker, target, limit, final) for _ in range(item.get("runs", 1))]
 
             if all(runs):
                 return runs[0]
@@ -219,24 +332,21 @@ def _run_break(
             workers.put(worker)
 
 
-def _run_tests(worker: Path, path: str, limit: float | None, stop_at_first: bool) -> list[str]:
-    """Run pytest in a worker's copy and return the ids of the tests that failed.
+def _run_tests(worker: Path, target: Target, limit: float | None, stop_at_first: bool) -> list[str]:
+    """Run the tests in a worker's copy and return the ids of the ones that failed.
 
     A test can leave a process behind, which must not affect this run or the next. The output goes
     to a file, because waiting for a pipe that the process keeps open would hang. Each run has its
     own temporary folder, because Windows can't clear one that the process still uses.
     """
     folder = Path(tempfile.mkdtemp(dir=worker))
-    command = [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "--tb=no", "-rfE"]
-    command += ["--color=no", "--basetemp", str(folder / "temp")]
-    command += [*(["-x"] if stop_at_first else []), path]
     # The user's own pytest options could change the output that is read below.
     environment = os.environ | {"PYTEST_ADDOPTS": "", "PYTHONDONTWRITEBYTECODE": "1"}
 
     with (folder / "output.txt").open("w", encoding="utf-8") as output:
         try:
             result = subprocess.run(
-                command,
+                _command(target, worker, folder, stop_at_first),
                 cwd=worker / "copy",
                 env=environment,
                 stdin=subprocess.DEVNULL,
@@ -252,11 +362,12 @@ def _run_tests(worker: Path, path: str, limit: float | None, stop_at_first: bool
         return []
 
     text = (folder / "output.txt").read_text(encoding="utf-8", errors="replace")
-    # Lines before the summary can look the same, such as the ones that a test logs.
-    summary = text.partition("= short test summary info =")[2]
-    # The id can have any text in square brackets, even the " - " that comes before a message.
-    line = r"^(?:FAILED|ERROR) ([^\[\n]+?(?:\[.*?\])?)(?: - .*)?$"
-    failed = re.findall(line, summary, re.MULTILINE)
+
+    if target.tool == "pytest":
+        # Lines before the summary can look the same, such as the ones that a test logs.
+        text = text.partition("= short test summary info =")[2]
+
+    failed = re.findall(FAILED_LINES[target.tool], text, re.MULTILINE)
     # A test that fails and then has an error while it cleans up is listed twice.
     return list(dict.fromkeys(failed)) or [f"exit code {result.returncode}"]
 
@@ -280,9 +391,42 @@ def _stop_processes(text: str) -> None:
     subprocess.run(command, capture_output=True)
 
 
-def _test_paths(item: dict[str, Any], final: bool) -> list[str]:
-    """Return the paths to run for a break, in order, until one of them catches it."""
-    return [item["test_file"], *([f"tests/{item['tree']}"] if final else [])]
+def _suffix(file: str) -> str:
+    """Return the last part of a file's name, such as py."""
+    return file.rpartition(".")[2]
+
+
+def _syntax_error(file: str, text: str) -> str | None:
+    """Return what is wrong with the syntax of code in a language that has its own checker.
+
+    Code that can't load fails every test, which says nothing about the tests.
+    """
+    if (command := SYNTAX_CHECKS.get(_suffix(file))) is None:
+        return None
+
+    result = subprocess.run(command, input=text, capture_output=True, text=True, encoding="utf-8")
+    return result.stderr.strip() if result.returncode else None
+
+
+def _targets(item: dict[str, Any], final: bool) -> list[Target]:
+    """Return the tests to run for a break, in order, until one of them catches it.
+
+    A break with a filter never runs the whole tree, which the filter is there to avoid.
+    """
+    tool = str(_tool(item["test_file"]))
+    own = Target(tool, item["test_file"], item.get("filter", ""))
+    return [own, Target(tool, f"tests/{item['tree']}")] if final and not own.filter else [own]
+
+
+def _tool(test_file: str) -> str | None:
+    """Return the tool that runs a test file, or None if there is none."""
+    if test_file.endswith(".Tests.ps1"):
+        return "Pester"
+
+    if re.search(rf"\.test\.({'|'.join(JAVASCRIPT)})$", test_file):
+        return "node"
+
+    return {"py": "pytest", "bats": "bats"}.get(_suffix(test_file))
 
 
 if __name__ == "__main__":

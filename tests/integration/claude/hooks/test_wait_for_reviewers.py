@@ -101,7 +101,7 @@ class TestMainWaitForNobody:
                 id="failed_reviewer",
             ),
             pytest.param(
-                {"background_tasks": [{"id": "a1", "agent_type": "python-test-class-reviewer"}]},
+                {"background_tasks": [{"id": "a1", "agent_type": "test-sub-reviewer"}]},
                 id="reviewer_without_status",
             ),
         ],
