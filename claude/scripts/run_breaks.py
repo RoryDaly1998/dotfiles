@@ -173,7 +173,8 @@ def _parse_arguments() -> argparse.Namespace:
         help="stop at the first test that catches a break, and try every test in its tree if "
         "its own test file misses it",
     )
-    arguments = parser.parse_args()
+    # Plain parse_args refuses names after --final on older versions of Python.
+    arguments = parser.parse_intermixed_args()
 
     if arguments.processes < 1:
         parser.error("argument processes: must be at least 1")

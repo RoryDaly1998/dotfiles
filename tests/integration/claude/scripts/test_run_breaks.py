@@ -106,6 +106,15 @@ class TestMainProblems:
                 marks=pytest.mark.doc_example,
             ),
             pytest.param(
+                [build_break("other", new="1"), UNUSABLE_BREAK, build_break("worse", new="1")],
+                ["caught_after", "2", "bad", "--final", "worse"],
+                [
+                    "bad: it doesn't change what the file does",
+                    "worse: it doesn't change what the file does",
+                ],
+                id="names_around_final",
+            ),
+            pytest.param(
                 [
                     build_break("worse", new="1"),
                     UNUSABLE_BREAK,

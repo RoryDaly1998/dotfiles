@@ -23,8 +23,9 @@ The skill holds every rule about the tests themselves. If it is not already in y
 - The path of the project, and of a clean copy of it called the base copy.
 - The test file and the class to review, and whether it is a unit or an integration class.
 - The folder to work in, and how many pytest processes you may run at once.
+- The possible bugs that are already known in the code your class tests, if there are any, and what the user decided about them.
 
-If any of this is missing, return and ask for it.
+If any of the first three is missing, return and ask for it.
 
 ## Hard limits
 
@@ -47,7 +48,25 @@ If the project doesn't use uv, use its own Python and tell the main agent.
 
 Before any run with `--cov`, set the `COVERAGE_FILE` environment variable to a path in your work folder outside `copy`, so that the coverage file doesn't show up in your diff.
 
-Never put a time limit on tests that run unbroken code, because a slow test isn't a failing one. Give the Bash tool its longest timeout, so that it doesn't cut a slow run short. Never run more pytest processes at once than you were given. While you work, run only your class, or only the cases you changed, and split slow runs into parts. Run the whole test file only where a step says so.
+Never put a time limit on tests that run unbroken code, because a slow test isn't a failing one. Never run more pytest processes at once than you were given. While you work, run only your class, or only the cases you changed, and split slow runs into parts. Run the whole test file only where a step says so.
+
+## Slow commands
+
+Claude Code moves a Bash command to the background after 2 minutes, or after about 3 if you ask for a longer timeout, however long that is. If a command could take more than 2 minutes, such as a long run of the breaks, start it with `run_in_background` and print a line when it ends:
+
+```
+<command>; echo "finished with exit code $?"
+```
+
+The answer gives the path of its output file. Do any other work you can, and then wait with this:
+
+```
+for i in $(seq 50); do grep -q "^finished with exit code" "<output file>" && break; sleep 2; done; tail -n 40 "<output file>"
+```
+
+- **It ends as soon as the command does,** or after about 100 seconds. If the command hasn't finished by then, run it again.
+- **Start only one wait at a time,** and look at its result before the next one. Never wait with a plain `sleep`. Several waits sent together all run to the end, even if the command finished long ago.
+- **Don't end your turn while a command is running,** because that ends your review.
 
 ## Running the breaks
 
@@ -62,14 +81,14 @@ uv run --no-sync --project "<project>" python -B "$HOME/.claude/scripts/run_brea
 - **It checks first:** nothing runs if a break's `file` isn't the relative path of a file in the folder, its `old` text isn't found exactly once, the broken file isn't valid, or the break changes nothing. It also stops if the tests already fail, or if they don't use the copy.
 - **It stops endless loops.** A run with a break in it may take 30 seconds, or 10 times as long as the unbroken tests if that is more. A break that goes over counts as caught, with `time limit` in place of the test ids. Any processes left behind are stopped too.
 - **It prints only the breaks that nothing caught** and the total. Read the test ids in `breaks.json`.
-- **Give the Bash tool its longest timeout here too.** The results are saved as the runner goes, so if it is cut short, run only the breaks that have no result yet. Never run it twice at once on the same `breaks.json`.
+- **Run a long list as "Slow commands" says.** The results are saved as the runner goes, so if it is cut short, run only the breaks that have no result yet. Never run it twice at once on the same `breaks.json`.
 
 Write `breaks.json` with the Write tool, or with a script that you made with the Write tool. A hook can block a shell command because of the text of a break inside it.
 
 ## Steps
 
 1. **Read.** Read the project's `CLAUDE.md`, the unit under test and the code it calls, the documentation that describes its behaviour, the whole test file and the helpers it uses. Read the other classes in the file for context only. If a helper file you read holds a helper that no test or other helper uses in either tree, propose removing it. Search `tests/` for its name to check, without opening the other tree's tests.
-2. **List the behaviour.** From the documentation and the code's purpose, list every input, branch, boundary, error and rule that belongs in this class. Compare the list with the cases. Intended behaviour comes from the documentation, the docstrings in the source and the user, never from what the code returns now. A docstring counts even when no other document mentions the rule, but it doesn't earn the `doc_example` marker. If a docstring and the documentation disagree, ask (see Questions). Then **look for bugs in the unbroken code:** think of inputs that real use would produce, especially ones that no case covers, run them, and compare each result with the intended behaviour. Breaks only test the tests, so they can't find these bugs.
+2. **List the behaviour.** From the documentation and the code's purpose, list every input, branch, boundary, error and rule that belongs in this class. Compare the list with the cases. Intended behaviour comes from the documentation, the docstrings in the source and the user, never from what the code returns now. A docstring counts even when no other document mentions the rule, but it doesn't earn the `doc_example` marker. If a docstring and the documentation disagree, ask (see Questions). Then **look for bugs in the unbroken code:** think of inputs that real use would produce, especially ones that no case covers, run them, and compare each result with the intended behaviour. Breaks only test the tests, so they can't find these bugs. The main agent has already looked for bugs across all the code, so look closely at your own unit, and don't report the ones it told you about again.
 3. **Check every rule in the skill** against every test and case in the class, one at a time. If you cannot tell from a test's name why it exists, treat that as a problem to fix.
 4. **Break the code before changing any test.** Make as many different breaks as you can: at least one for every line, branch, argument and message, then wrong orders, dropped or extra items, wrong names, and special cases handled wrongly. Where a test compares with `==`, also try a break that returns an equal but different object, such as the later of two equal values. `==` can't show that, so if the intended behaviour says which object comes back, the case needs `is`. For an integration class, break all the code its scenario runs through. Run each break once against the whole test file as it was before the review, with `caught_before`. **Never run it on the old tests again,** because they don't change and neither does the result. A break you think of later gets its own single run on them.
 5. **Look into every break your class misses.** The run in step 4 covered the whole file, so it already shows whether another class catches it. If nothing does, find a real input that shows it and add a case. If that case belongs in another class, propose it. If you think no input can show it, try some before saying so.
@@ -141,5 +160,5 @@ Use plain, simple words and short sentences. Return:
 5. **Breaks:** how many you made, how many were caught before and after, and every one not caught, with the reason and what you tried.
 6. **Proposals:** numbered, as described above.
 7. **Checks:** the results of the tests, coverage, lint and type checks, with any differences explained. If something failed or was skipped, say so.
-8. **Possible bugs** in the source code, each with an example. If you suggest a fix, say what else it would change, and name any existing test that expects the opposite.
+8. **Possible bugs** in the source code, each with an example. Include small and unlikely ones. If you suggest a fix, say what else it would change, and name any existing test that expects the opposite.
 9. **Questions.**

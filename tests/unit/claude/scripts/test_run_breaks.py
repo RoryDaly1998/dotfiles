@@ -915,6 +915,9 @@ class TestParseArguments:
             pytest.param(
                 "caught_before", ["--final", "a", "b"], ["a", "b"], True, id="final_before_names"
             ),
+            pytest.param(
+                "caught_before", ["a", "--final", "b"], ["a", "b"], True, id="final_between_names"
+            ),
         ],
     )
     def test_returns_every_argument(self, mocker, field, extra, names, final):
