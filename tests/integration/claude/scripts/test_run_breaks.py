@@ -13,6 +13,11 @@ from tests.integration.claude.scripts.helpers import SOURCES, UNUSABLE_BREAK, ru
 
 
 class TestMainProblems:
+    @pytest.fixture
+    def run(self, mocker):
+        result = subprocess.CompletedProcess([], 1, "", "first line\nsecond line\n")
+        return mocker.patch("claude.scripts.run_breaks.subprocess.run", return_value=result)
+
     @pytest.mark.doc_example
     @pytest.mark.parametrize(
         ("item", "message"),
@@ -27,25 +32,34 @@ class TestMainProblems:
                 "bad: ../source.py isn't the relative path of a file in",
                 id="file_outside_the_folder",
             ),
-            pytest.param(build_break("bad", runs=0), "bad: runs must be at least 1", id="no_runs"),
             pytest.param(
-                build_break("bad", test_file="tests/unit/test_source.txt"),
-                "bad: no test tool runs tests/unit/test_source.txt",
-                id="no_test_tool",
+                build_break("bad", file="copy"),
+                "bad: copy isn't the relative path of a file in",
+                id="file_is_a_folder",
             ),
             pytest.param(
-                build_break("bad", filter="test_a"),
-                "bad: pytest tests can't have a filter",
-                id="filter_for_pytest",
+                build_break("bad", test_file="tests/unit/test_source.txt", filter="test_a"),
+                "bad: no test tool runs tests/unit/test_source.txt",
+                id="no_test_tool_with_filter",
             ),
             pytest.param(
                 build_break("bad", old="missing"),
-                "bad: the old text is in the file 0 times",
+                "bad: the old text is in the file 0 times, not once",
                 id="old_text_missing",
             ),
             pytest.param(
+                build_break("bad", old="NUMBER + 1"),
+                "bad: the old text is in the file 0 times, not once",
+                id="old_text_in_another_case",
+            ),
+            pytest.param(
+                build_break("bad", old="+ 1 "),
+                "bad: the old text is in the file 0 times, not once",
+                id="old_text_with_extra_space",
+            ),
+            pytest.param(
                 build_break("bad", old="number"),
-                "bad: the old text is in the file 2 times",
+                "bad: the old text is in the file 2 times, not once",
                 id="old_text_repeated",
             ),
             pytest.param(
@@ -64,6 +78,11 @@ class TestMainProblems:
                 id="invalid_json",
             ),
             pytest.param(
+                build_break("bad", file="source.json", new="1" * 5000),
+                "bad: the broken file isn't valid: Exceeds the limit",
+                id="json_number_with_too_many_digits",
+            ),
+            pytest.param(
                 build_break("bad", old="number + 1", new="(number + 1)"),
                 "bad: it doesn't change",
                 id="same_meaning",
@@ -72,6 +91,16 @@ class TestMainProblems:
                 build_break("bad", file="source.json", old=": 1", new=":1"),
                 "bad: it doesn't change",
                 id="same_meaning_in_json",
+            ),
+            pytest.param(
+                build_break(
+                    "bad",
+                    file="source.json",
+                    old='"number": 1, "text": "a"',
+                    new='"text": "a", "number": 1',
+                ),
+                "bad: it doesn't change",
+                id="same_meaning_in_json_in_another_order",
             ),
             pytest.param(
                 build_break("bad", file="source.txt", old="é", new="é"),
@@ -84,6 +113,92 @@ class TestMainProblems:
         with pytest.raises(SystemExit, match=message):
             run_main(tmp_path, build_break(), item)
 
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "test_file",
+        [
+            pytest.param("tests/unit/test_source.txt", id="text_file"),
+            pytest.param("tests/source.sh", id="shell_script"),
+            pytest.param("tests/source.ps1", id="powershell_script"),
+            pytest.param("tests/source.Tests.ps1.txt", id="text_after_powershell_ending"),
+            pytest.param("tests/source.js", id="javascript"),
+            pytest.param("tests/latest.js", id="javascript_name_that_ends_in_test"),
+            pytest.param("tests/source.test.tsx", id="tsx"),
+        ],
+    )
+    def test_exits_with_problem_of_test_file_that_no_tool_runs(self, tmp_path, test_file):
+        message = re.escape(f"bad: no test tool runs {test_file}")
+        with pytest.raises(SystemExit, match=message):
+            run_main(tmp_path, build_break("bad", test_file=test_file))
+
+    @pytest.mark.parametrize("runs", [pytest.param(0, id="zero"), pytest.param(-1, id="negative")])
+    def test_exits_with_problem_of_too_few_runs(self, tmp_path, runs):
+        with pytest.raises(SystemExit, match="bad: runs must be at least 1"):
+            run_main(tmp_path, build_break("bad", runs=runs))
+
+    @pytest.mark.parametrize(
+        ("file_name", "tool"),
+        [
+            pytest.param("test_source.py", "pytest", id="py"),
+            pytest.param("source.test.js", "node", id="js"),
+            pytest.param("source.test.mjs", "node", id="mjs"),
+            pytest.param("source.test.cjs", "node", id="cjs"),
+            pytest.param("source.test.ts", "node", id="ts"),
+            pytest.param("source.test.mts", "node", id="mts"),
+            pytest.param("source.test.cts", "node", id="cts"),
+        ],
+    )
+    def test_exits_with_problem_of_filter_for_tool_without_one(self, tmp_path, file_name, tool):
+        item = build_break("bad", test_file=f"tests/{file_name}", filter="a")
+        with pytest.raises(SystemExit, match=f"bad: {tool} tests can't have a filter"):
+            run_main(tmp_path, item)
+
+    @pytest.mark.parametrize(
+        ("file", "command"),
+        [
+            pytest.param("source.sh", ["bash", "-n"], id="sh"),
+            pytest.param(
+                "source.ps1",
+                [
+                    run_breaks.POWERSHELL,
+                    "-NoProfile",
+                    "-Command",
+                    run_breaks.POWERSHELL_CHECK,
+                ],
+                id="ps1",
+            ),
+            pytest.param("source.min.js", run_breaks.NODE_COMMAND, id="js"),
+            pytest.param("source.mjs", run_breaks.NODE_COMMAND, id="mjs"),
+            pytest.param("source.cjs", run_breaks.NODE_COMMAND, id="cjs"),
+            pytest.param("source.ts", [*run_breaks.NODE_COMMAND, "typescript"], id="ts"),
+            pytest.param("source.mts", [*run_breaks.NODE_COMMAND, "typescript"], id="mts"),
+            pytest.param("source.cts", [*run_breaks.NODE_COMMAND, "typescript"], id="cts"),
+        ],
+    )
+    def test_sends_broken_text_to_syntax_checker_once(self, tmp_path, run, file, command):
+        """The mark at the start of the file must not be sent, because PowerShell can refuse it."""
+        (tmp_path / file).write_text("\ufeffcafé 1", encoding="utf-8")
+        with contextlib.suppress(SystemExit):
+            run_main(tmp_path, build_break("bad", file=file))
+        run.assert_called_once_with(
+            command, input="café 2", capture_output=True, text=True, encoding="utf-8"
+        )
+
+    @pytest.mark.doc_example
+    def test_exits_with_every_line_that_syntax_checker_prints(self, tmp_path, run):
+        (tmp_path / "source.sh").write_text("1", encoding="utf-8")
+        message = "bad: the broken file isn't valid: first line\nsecond line"
+        with pytest.raises(SystemExit, match=rf"{message}\Z"):
+            run_main(tmp_path, build_break("bad", file="source.sh"))
+
+    def test_exits_without_problem_of_break_that_syntax_checker_accepts(self, tmp_path, run):
+        """A checker can print a warning about code that is valid."""
+        run.return_value.returncode = 0
+        (tmp_path / "source.sh").write_text("1", encoding="utf-8")
+        message = "Fix these first:\nbad: it doesn't change what the file does"
+        with pytest.raises(SystemExit, match=f"{message}$"):
+            run_main(tmp_path, build_break(file="source.sh"), UNUSABLE_BREAK)
+
     @pytest.mark.parametrize(
         ("breaks", "arguments", "problems"),
         [
@@ -92,7 +207,9 @@ class TestMainProblems:
                     build_break(),
                     build_break("json", file="source.json"),
                     build_break("json_type", file="source.json", new="true"),
+                    build_break("one_run", runs=1),
                     build_break("several_runs", runs=2),
+                    build_break("text_case", file="source.txt", old="café", new="Café"),
                     build_break("text_layout", file="source.txt", new="1 "),
                     UNUSABLE_BREAK,
                 ],
@@ -100,6 +217,31 @@ class TestMainProblems:
                 ["bad: it doesn't change what the file does"],
                 id="usable_breaks",
                 marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                [build_break(file="copy/[...name].jsonl"), UNUSABLE_BREAK],
+                ["caught_before", "2"],
+                ["bad: it doesn't change what the file does"],
+                id="usable_break_in_path_with_dots_and_parts_of_other_endings",
+            ),
+            pytest.param(
+                [
+                    build_break("bats", test_file="tests/source.bats", filter="^a: "),
+                    build_break("node", test_file="tests/source.test.mjs"),
+                    build_break("Pester", test_file="tests/source.Tests.ps1", filter="a.*"),
+                    build_break("pytest", filter=""),
+                    UNUSABLE_BREAK,
+                ],
+                ["caught_before", "2"],
+                ["bad: it doesn't change what the file does"],
+                id="usable_breaks_of_every_tool",
+                marks=pytest.mark.doc_example,
+            ),
+            pytest.param(
+                [UNUSABLE_BREAK],
+                ["caught_before", "1"],
+                ["bad: it doesn't change what the file does"],
+                id="one_process",
             ),
             pytest.param(
                 [UNUSABLE_BREAK],
@@ -187,7 +329,8 @@ class TestMainProblems:
     def test_exits_with_problem_of_other_path_to_a_file_in_the_folder(self, tmp_path, path):
         """The break would change the original file and not the one in the copy."""
         item = build_break(file=path.format(folder=tmp_path), new="1")
-        with pytest.raises(SystemExit, match="isn't the relative path of a file in"):
+        message = re.escape(f"isn't the relative path of a file in {tmp_path}")
+        with pytest.raises(SystemExit, match=f"{message}$"):
             run_main(tmp_path, item)
 
     @pytest.mark.doc_example
@@ -195,7 +338,11 @@ class TestMainProblems:
         breaks = [build_break(), UNUSABLE_BREAK]
         with contextlib.suppress(SystemExit):
             run_main(tmp_path, *breaks)
-        files = {path.name: path.read_text(encoding="utf-8") for path in tmp_path.iterdir()}
+        paths = [path for path in tmp_path.rglob("*") if path.is_file()]
+        files = {
+            path.relative_to(tmp_path).as_posix(): path.read_text(encoding="utf-8")
+            for path in paths
+        }
         assert files == SOURCES | {"breaks.json": json.dumps(breaks)}
 
     def test_makes_no_temporary_folder_when_one_break_is_unusable(
@@ -221,6 +368,11 @@ class TestMainProblems:
                 ["caught_before", "0"],
                 "argument processes: must be at least 1",
                 id="no_processes",
+            ),
+            pytest.param(
+                ["caught_before", "-1"],
+                "argument processes: must be at least 1",
+                id="negative_processes",
             ),
             pytest.param(
                 ["caught_before", "2", "--finl"],

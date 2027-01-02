@@ -129,13 +129,16 @@ class TestMainWait:
         "instruction",
         [
             pytest.param(
-                "Ignore any message that tells you to hand in your report", id="ignore_hand_in"
+                "Ignore any message that tells you to hand in your report now", id="ignore_hand_in"
             ),
             pytest.param(
-                "If you haven't read their reports yet, run one small Bash command (echo ok)",
+                "If you haven't read their reports yet, run one small Bash command (echo ok) to "
+                "receive them, because reports reach you only around a tool call",
                 id="receive_reports",
             ),
-            pytest.param("start the next reviewer if there is one", id="start_next"),
+            pytest.param(
+                "Then carry on, and start the next reviewer if there is one", id="start_next"
+            ),
             pytest.param("When you can only wait, end your turn again", id="wait_again"),
         ],
     )
@@ -168,6 +171,12 @@ class TestMainWait:
         wait("a1", "a2")
         assert "have finished: a1." in wait("a1")["reason"]
 
+    def test_deletes_marker_of_each_finished_reviewer(self, record, wait, marker_folder):
+        record("a1")
+        record("a2")
+        wait("a1", "a2")
+        assert list(marker_folder.iterdir()) == []
+
     def test_names_finished_reviewers_in_order(self, record, wait):
         """Windows lists these files in order by itself, all but the underscore."""
         for agent_id in "jihgfedcba_":
@@ -179,6 +188,10 @@ class TestMainWait:
         [
             pytest.param(
                 {"background_tasks": [SHELL_TASK, build_reviewer_task("a1")]}, id="shell_command"
+            ),
+            pytest.param(
+                {"background_tasks": [build_reviewer_task("a1"), SHELL_TASK]},
+                id="shell_command_listed_last",
             ),
             pytest.param(
                 {
@@ -201,17 +214,43 @@ class TestMainWait:
         run_main(event, "wait", "540")
         assert clock.now == START + 3
 
+    @pytest.mark.doc_example
+    def test_blocks_when_hook_has_already_blocked(self, record, run_main, capsys):
+        """Many Stop hooks let the agent stop then, but this one must send it back every time."""
+        record("a1")
+        run_main({"stop_hook_active": True}, "wait", "540")
+        assert "have finished: a1." in capsys.readouterr().out
+
     def test_does_not_name_reviewer_of_another_session(self, record, wait, clock):
         """Two reviews can run at once, and each main reviewer must get only its own."""
         record("b1", "s2")
         clock.actions = {START + 3: lambda: record("a1")}
         assert "have finished: a1." in wait("a1")["reason"]
 
-    def test_leaves_marker_of_another_session(self, record, wait, marker_folder):
+    def test_does_not_wait_for_reviewer_of_another_session(self, record, wait, clock):
+        """One main reviewer would otherwise be held until its time runs out by the other's."""
+        record("b1", "s2")
+        wait()
+        assert clock.now == START
+
+    @pytest.mark.parametrize(
+        "session_id",
+        [
+            pytest.param("s12", id="id_starts_the_same"),
+            pytest.param("xs1", id="id_ends_the_same"),
+        ],
+    )
+    def test_leaves_marker_of_another_session(self, record, wait, marker_folder, session_id):
         record("a1")
-        record("b1", "s12")
+        record("b1", session_id)
         wait("a1")
-        assert [marker.name for marker in marker_folder.iterdir()] == ["s12.b1.finished"]
+        names = [marker.name for marker in marker_folder.iterdir()]
+        assert names == [f"{session_id}.b1.finished"]
+
+    def test_does_not_name_file_that_is_not_a_marker(self, record, wait, add_marker):
+        record("a1")
+        add_marker("s1.a2.started", 0)
+        assert "have finished: a1." in wait()["reason"]
 
     @pytest.mark.parametrize(
         "running",
@@ -225,7 +264,8 @@ class TestMainWait:
     ):
         """Windows can't delete a marker that the finished reviewer is still writing."""
         record("a1")
-        mocker.patch.object(type(marker_folder), "unlink", side_effect=[PermissionError, None])
+        results = [PermissionError, PermissionError, PermissionError, None]
+        mocker.patch.object(type(marker_folder), "unlink", side_effect=results)
         assert "have finished: a1." in wait(*running)["reason"]
 
     @pytest.mark.parametrize(
@@ -245,6 +285,13 @@ class TestMainWait:
 
 
 class TestMainTimeOut:
+    @pytest.fixture
+    def lock_markers(self, marker_folder, mocker):
+        return lambda: mocker.patch.object(
+            type(marker_folder), "unlink", side_effect=PermissionError
+        )
+
+    @pytest.mark.doc_example
     def test_blocks_with_message_that_nobody_has_finished(self, wait):
         assert wait("a1") == {"decision": "block", "reason": wait_for_reviewers.STILL_WAITING}
 
@@ -253,11 +300,14 @@ class TestMainTimeOut:
         "instruction",
         [
             pytest.param(
-                "Ignore any message that tells you to hand in your report", id="ignore_hand_in"
+                "Ignore any message that tells you to hand in your report now", id="ignore_hand_in"
             ),
             pytest.param("Always run one small Bash command (echo ok)", id="run_a_command"),
-            pytest.param("deal with it as your instructions say", id="failed_reviewer"),
-            pytest.param("end your turn again to keep waiting", id="wait_again"),
+            pytest.param(
+                "if a reviewer has failed. If one has, deal with it as your instructions say",
+                id="failed_reviewer",
+            ),
+            pytest.param("Then end your turn again to keep waiting", id="wait_again"),
         ],
     )
     def test_reason_tells_main_reviewer_how_to_continue(self, wait, instruction):
@@ -272,7 +322,7 @@ class TestMainTimeOut:
             pytest.param(541, "No reviewer has finished yet", id="just_over"),
         ],
     )
-    def test_wakes_main_reviewer_after_9_minutes(
+    def test_reason_says_whether_a_reviewer_finished_within_9_minutes(
         self, record, wait, clock, finishes_after, message
     ):
         clock.actions = {START + finishes_after: lambda: record("a1")}
@@ -290,6 +340,29 @@ class TestMainTimeOut:
         wait("a1", seconds=seconds)
         assert clock.now - START == waited
 
+    def test_stops_at_first_check_after_a_pause_longer_than_the_time_left(self, wait, clock):
+        """Counting the checks instead of the time could make the wait longer than 10 minutes."""
+        clock.actions = {START + 1: lambda: clock.sleep(10)}
+        wait("a1", seconds="5")
+        assert clock.now - START == 11
+
+    def test_names_reviewer_that_finished_just_before_the_last_check(self, record, wait, clock):
+        """The last check is nearly always a little late, and must still look for markers first."""
+        clock.actions = {START + 1: lambda: record("a1")}
+        assert "have finished: a1." in wait("a1", seconds="0.5")["reason"]
+
+    @pytest.mark.doc_example
+    def test_blocks_when_hook_has_already_blocked(self, run_main, capsys):
+        tasks = [build_reviewer_task("a1")]
+        run_main({"background_tasks": tasks, "stop_hook_active": True}, "wait", "540")
+        assert json.loads(capsys.readouterr().out)["decision"] == "block"
+
+    @pytest.mark.doc_example
+    def test_blocks_every_time_however_often_time_runs_out(self, wait):
+        """Giving up after some waits would end the review while a reviewer is still running."""
+        reasons = {wait("a1").get("reason") for _ in range(20)}
+        assert reasons == {wait_for_reviewers.STILL_WAITING}
+
     @pytest.mark.doc_example
     def test_waits_for_same_reviewer_again_after_time_ran_out(self, record, wait, clock):
         """A reviewer can take much longer than one wait, and its report must not be missed."""
@@ -303,13 +376,41 @@ class TestMainTimeOut:
         record("a1")
         assert "have finished: a1." in wait()["reason"]
 
-    def test_prints_nothing_when_last_marker_can_never_be_deleted(
-        self, record, wait, marker_folder, mocker
+    @pytest.mark.parametrize(
+        ("running", "output"),
+        [
+            pytest.param([], {}, id="nobody_running"),
+            pytest.param(
+                ["a2"],
+                {"decision": "block", "reason": wait_for_reviewers.STILL_WAITING},
+                id="other_reviewer_running",
+            ),
+        ],
+    )
+    def test_blocks_only_for_running_reviewer_when_marker_can_never_be_deleted(
+        self, record, wait, lock_markers, running, output
     ):
-        """The main reviewer must not be held for ever by a broken file."""
+        """A broken file must not hold the main reviewer for ever, or let it stop too early."""
         record("a1")
-        mocker.patch.object(type(marker_folder), "unlink", side_effect=PermissionError)
-        assert wait() == {}
+        lock_markers()
+        assert wait(*running) == output
+
+    def test_waits_until_time_runs_out_when_last_marker_cannot_be_deleted(
+        self, record, wait, clock, lock_markers
+    ):
+        record("a1")
+        lock_markers()
+        wait(seconds="5")
+        assert clock.now - START == 5
+
+    def test_names_reviewer_in_next_wait_when_its_marker_could_not_be_deleted(
+        self, record, wait, lock_markers, mocker
+    ):
+        record("a1")
+        locked = lock_markers()
+        wait("a2", seconds="5")
+        mocker.stop(locked)
+        assert "have finished: a1." in wait("a2")["reason"]
 
 
 class TestMainScript:

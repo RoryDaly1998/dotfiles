@@ -12,23 +12,23 @@
     "skips": ["2027-01-01"]
   },
   "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestMain": {
-    "last_review": {"date": "2026-12-31", "commit": "09a7591"},
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestFinishedMarkers": {
-    "last_review": null,
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestIsReviewerRunning": {
-    "last_review": {"date": "2026-12-30", "commit": "2d4992f"},
-    "skips": ["2026-12-31"]
+    "last_review": {"date": "2027-01-02", "commit": null},
+    "skips": []
   },
   "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestTakeFinished": {
-    "last_review": {"date": "2026-12-31", "commit": "09a7591"},
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/unit/claude/hooks/test_wait_for_reviewers.py::TestWaitForReviewer": {
-    "last_review": {"date": "2026-12-31", "commit": "09a7591"},
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestMain": {
@@ -40,15 +40,15 @@
     "skips": []
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestCheckSetup": {
-    "last_review": {"date": "2026-12-31", "commit": "09a7591"},
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestCommand": {
-    "last_review": null,
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestFindProblem": {
-    "last_review": {"date": "2026-12-31", "commit": "09a7591"},
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestFindProblems": {
@@ -72,11 +72,11 @@
     "skips": []
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestRunBreak": {
-    "last_review": {"date": "2026-12-31", "commit": "09a7591"},
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestRunTests": {
-    "last_review": {"date": "2026-12-31", "commit": "09a7591"},
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestStopProcesses": {
@@ -84,19 +84,19 @@
     "skips": ["2027-01-01"]
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestSuffix": {
-    "last_review": null,
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestSyntaxError": {
-    "last_review": null,
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestTargets": {
-    "last_review": {"date": "2026-12-31", "commit": "09a7591"},
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/unit/claude/scripts/test_run_breaks.py::TestTool": {
-    "last_review": null,
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/integration/claude/hooks/test_block_env_files.py::TestMainRead": {
@@ -140,11 +140,11 @@
     "skips": []
   },
   "tests/integration/claude/hooks/test_wait_for_reviewers.py::TestMainWait": {
-    "last_review": {"date": "2026-12-31", "commit": "09a7591"},
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/integration/claude/hooks/test_wait_for_reviewers.py::TestMainTimeOut": {
-    "last_review": {"date": "2026-12-31", "commit": "09a7591"},
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/integration/claude/hooks/test_wait_for_reviewers.py::TestMainScript": {
@@ -152,7 +152,7 @@
     "skips": ["2026-12-31"]
   },
   "tests/integration/claude/scripts/test_run_breaks.py::TestMainProblems": {
-    "last_review": {"date": "2026-12-31", "commit": "09a7591"},
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/integration/claude/scripts/test_run_breaks.py::TestMainScript": {
@@ -212,7 +212,7 @@
     "skips": ["2026-12-31"]
   },
   "tests/unit/claude/skills/agents/hooks/agents.test.mjs": {
-    "last_review": {"date": "2027-01-01", "commit": "592b37c"},
+    "last_review": {"date": "2027-01-02", "commit": null},
     "skips": []
   },
   "tests/unit/claude/skills/usage/hooks/limits.test.mjs": {

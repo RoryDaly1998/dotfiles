@@ -15,6 +15,8 @@ from tests.helpers import build_break
 
 
 def run_main(folder, *breaks, arguments=("caught_before", "2")):
+    (folder / "copy").mkdir()
+
     for name, text in SOURCES.items():
         (folder / name).write_text(text, encoding="utf-8")
 
@@ -27,7 +29,8 @@ def run_main(folder, *breaks, arguments=("caught_before", "2")):
 
 
 SOURCES = {
-    "source.json": '{"number": 1}',
+    "copy/[...name].jsonl": "1 a",
+    "source.json": '{"number": 1, "text": "a"}',
     "source.py": "def add_one(number):\n    return number + 1\n",
     "source.txt": "café 1",
 }
