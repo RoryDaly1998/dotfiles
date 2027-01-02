@@ -155,6 +155,10 @@
     "last_review": {"date": "2027-01-02", "commit": "cd3c6c3"},
     "skips": []
   },
+  "tests/integration/claude/scripts/test_run_breaks.py::TestMainSyntax": {
+    "last_review": null,
+    "skips": []
+  },
   "tests/integration/claude/scripts/test_run_breaks.py::TestMainScript": {
     "last_review": {"date": "2026-12-31", "commit": "09a7591"},
     "skips": []

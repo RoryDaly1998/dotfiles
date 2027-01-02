@@ -398,6 +398,57 @@ class TestMainProblems:
         assert message in capsys.readouterr().err
 
 
+class TestMainSyntax:
+    @pytest.mark.parametrize(
+        ("file", "new"),
+        [
+            pytest.param("source.js", "const é = '😀'\nexport default é", id="javascript_module"),
+            pytest.param(
+                "source.js", "\ufeff#!/usr/bin/env node\nlet a", id="javascript_byte_order_mark"
+            ),
+            pytest.param("source.js", "module.exports = require('fs')", id="javascript_commonjs"),
+            pytest.param(
+                "source.ts", "const a: number = 1\nexport type { B } from 'b'", id="typescript"
+            ),
+            pytest.param("source.ps1", "param($a)\nif ($a) { 'é' }", id="powershell"),
+            pytest.param(
+                "source.ps1",
+                "\ufeff# it's\nfunction get-a { 'é' }",
+                id="powershell_byte_order_mark",
+            ),
+        ],
+    )
+    def test_exits_without_problem_of_valid_code(self, tmp_path, file, new):
+        (tmp_path / file).write_text("1", encoding="utf-8")
+        message = "Fix these first:\nbad: it doesn't change what the file does"
+        with pytest.raises(SystemExit, match=f"{message}$"):
+            run_main(tmp_path, build_break(file=file, new=new), UNUSABLE_BREAK)
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("file", "new", "message"),
+        [
+            pytest.param("source.js", "const a = ;", "Unexpected token ';'", id="javascript"),
+            pytest.param("source.js", "const a: number = 1", "Missing init", id="types_in_js"),
+            pytest.param(
+                "source.ts", "const a: number = ;", "Expression expected", id="typescript"
+            ),
+            pytest.param(
+                "source.ts",
+                "let a: B\nlet a: B",
+                "already been declared",
+                id="typescript_name_declared_twice",
+            ),
+            pytest.param("source.ps1", "'a'\n'b' é", "Unexpected token 'é'", id="powershell"),
+        ],
+    )
+    def test_exits_with_what_is_wrong_with_the_syntax(self, tmp_path, file, new, message):
+        (tmp_path / file).write_text("1", encoding="utf-8")
+        message = f"bad: the broken file isn't valid: .*{re.escape(message)}"
+        with pytest.raises(SystemExit, match=message):
+            run_main(tmp_path, build_break("bad", file=file, new=new))
+
+
 class TestMainScript:
     @pytest.fixture
     def run_script(self, tmp_path):

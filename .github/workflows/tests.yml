@@ -51,8 +51,8 @@ jobs:
       - name: Run bats
         run: bats -r tests
 
-  pytest:
-    name: pytest (${{ matrix.os }})
+  pytest-and-node:
+    name: pytest and Node (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -64,19 +64,14 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      - name: Run pytest
-        run: uv run --locked pytest
-
-  node:
-    name: Node
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-
+      # The pytest tests need Node too, to check the syntax of JavaScript.
       - name: Install Node
         uses: actions/setup-node@v7
         with:
           node-version: 26
+
+      - name: Run pytest
+        run: uv run --locked pytest
 
       - name: Run the mod tests
         run: node --test "tests/**/*.test.mjs"
