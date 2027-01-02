@@ -81,7 +81,7 @@ $config.Filter.FullName = '{filter}'
 $result = Invoke-Pester -Configuration $config
 $result.Failed | ForEach-Object {{ 'FAILED ' + $_.ExpandedPath }}
 $result.FailedContainers | ForEach-Object {{ 'FAILED ' + $_.Item }}
-exit [int]($result.Result -ne 'Passed')
+exit [int]($result.Result -ne 'Passed' -or $result.PassedCount -eq 0)
 """
 
 # The lines in each tool's output that name a failed test. A pytest id can have any text in square
@@ -123,10 +123,15 @@ def main() -> None:
         run = functools.partial(_run_break, workers=workers, limit=limit, final=arguments.final)
 
         with ThreadPoolExecutor(arguments.processes) as pool:
-            for item, caught in zip(chosen, pool.map(run, chosen), strict=True):
+            results = zip(chosen, pool.map(run, chosen), strict=True)
+
+            for done, (item, caught) in enumerate(results, 1):
                 item[arguments.field] = caught
                 text = json.dumps(breaks, indent=2, ensure_ascii=False)
                 arguments.breaks.write_text(text + "\n", encoding="utf-8", newline="\n")
+
+                if done % 20 == 0:
+                    print(f"{done} of {len(chosen)} breaks run", flush=True)
     finally:
         _stop_processes(root.name)
         shutil.rmtree(root, ignore_errors=True)
@@ -219,6 +224,13 @@ def _find_problem(item: dict[str, Any], folder: Path) -> str | None:
     if item.get("filter") and tool not in ("Pester", "bats"):
         return f"{tool} tests can't have a filter"
 
+    # A tool can pass when it finds no tests, and the break would look missed.
+    if not (folder / item["test_file"]).is_file():
+        return f"{item['test_file']} isn't a file in {folder}"
+
+    if not (folder / "tests" / item["tree"]).is_dir():
+        return f"tests/{item['tree']} isn't a folder in {folder}"
+
     text = (folder / path).read_text(encoding="utf-8")
 
     if (count := text.count(item["old"])) != 1:
@@ -264,7 +276,7 @@ def _make_workers(root: Path, folder: Path, processes: int) -> queue.SimpleQueue
 
 
 def _parse(file: str, text: str) -> str:
-    """Return what the text means, without the layout and comments of Python and JSON files.
+    """Return what the text means, without the layout of Python and JSON or Python's comments.
 
     Python is compiled too, because some mistakes, such as a return outside a function, only show
     then. JSON is turned back into text, because Python counts 1, 1.0 and true as equal.
@@ -288,8 +300,8 @@ def _parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--final",
         action="store_true",
-        help="stop at the first test that catches a break, and try every test in its tree if "
-        "its own test file misses it",
+        help="try every test in a break's tree if its own test file misses it, and stop pytest and "
+        "Pester at the first test that catches it",
     )
     # Plain parse_args refuses names after --final on older versions of Python.
     arguments = parser.parse_intermixed_args()
@@ -317,24 +329,27 @@ def _run_break(
     """Return the tests that catch a break, or an empty list if any of its runs misses it."""
     worker = workers.get()
     source = worker / "copy" / item["file"]
-    original = source.read_bytes()
 
+    # Without its worker, another break would wait for ever, and the error would never show.
     try:
-        source.write_text(_break_text(item, worker / "copy"), encoding="utf-8", newline="\n")
+        original = source.read_bytes()
 
-        for target in _targets(item, final):
-            runs = [_run_tests(worker, target, limit, final) for _ in range(item.get("runs", 1))]
-
-            if all(runs):
-                return runs[0]
-
-        return []
-    finally:
-        # Without its worker, another break would wait for ever, and the error would never show.
         try:
-            source.write_bytes(original)
+            broken = _break_text(item, worker / "copy")
+            source.write_text(broken, encoding="utf-8", newline="\n")
+
+            for target in _targets(item, final):
+                count = item.get("runs", 1)
+                runs = [_run_tests(worker, target, limit, final) for _ in range(count)]
+
+                if all(runs):
+                    return runs[0]
+
+            return []
         finally:
-            workers.put(worker)
+            source.write_bytes(original)
+    finally:
+        workers.put(worker)
 
 
 def _run_tests(worker: Path, target: Target, limit: float | None, stop_at_first: bool) -> list[str]:

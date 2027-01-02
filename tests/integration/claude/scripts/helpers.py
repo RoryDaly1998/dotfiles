@@ -18,6 +18,7 @@ def run_main(folder, *breaks, arguments=("caught_before", "2")):
     (folder / "copy").mkdir()
 
     for name, text in SOURCES.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(text, encoding="utf-8")
 
     path = folder / "breaks.json"
@@ -33,5 +34,9 @@ SOURCES = {
     "source.json": '{"number": 1, "text": "a"}',
     "source.py": "def add_one(number):\n    return number + 1\n",
     "source.txt": "café 1",
+    "tests/source.Tests.ps1": "",
+    "tests/source.bats": "",
+    "tests/source.test.mjs": "",
+    "tests/unit/test_source.py": "",
 }
 UNUSABLE_BREAK = build_break("bad", new="1")

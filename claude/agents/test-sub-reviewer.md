@@ -75,9 +75,9 @@ Never write your own script to run breaks. Use the break runner, which works on 
 
 - **Folder:** the base copy for `caught_before`, and your `copy` for `caught_after`. The runner works in temporary copies of it and never changes it.
 - **Names:** leave them out to run every break, or list the ones to run.
-- **It checks first:** nothing runs if a break's `file` isn't the relative path of a file in the folder, its `old` text isn't found exactly once, no test tool runs its test file, the broken file's syntax isn't valid, or the break changes nothing. It also stops if the tests already fail, or if they don't use the copy.
+- **It checks first:** nothing runs if a break's `file` isn't the relative path of a file in the folder, its `old` text isn't found exactly once, its `test_file` or `tree` doesn't exist, no test tool runs its test file, the broken file's syntax isn't valid, or the break changes nothing. It also stops if the tests already fail, or if they don't use the copy.
 - **It stops endless loops.** A run with a break in it may take 30 seconds, or 10 times as long as the unbroken tests if that is more. A break that goes over counts as caught, with `time limit` in place of the test ids. Any processes left behind are stopped too.
-- **It prints only the breaks that nothing caught** and the total. Read the test ids in `breaks.json`.
+- **It prints a line after every 20 breaks,** and at the end the breaks that nothing caught and the total. Read the test ids in `breaks.json`.
 - **Run a long list as "Slow commands" says.** The results are saved as the runner goes, so if it is cut short, run only the breaks that have no result yet. Never run it twice at once on the same `breaks.json`.
 
 Write `breaks.json` with the Write tool, or with a script that you made with the Write tool. A hook can block a shell command because of the text of a break inside it.

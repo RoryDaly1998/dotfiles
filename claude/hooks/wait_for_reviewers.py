@@ -53,7 +53,7 @@ def main() -> None:
 
 
 def _finished_markers(session_id: str) -> list[Path]:
-    """Return the markers of the session's finished reviewers, in order."""
+    """Return the markers of the session's finished reviewers, in order of name."""
     return sorted(MARKER_FOLDER.glob(f"{session_id}.*.finished"))
 
 

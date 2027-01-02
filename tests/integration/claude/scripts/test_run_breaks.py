@@ -43,6 +43,16 @@ class TestMainProblems:
                 id="no_test_tool_with_filter",
             ),
             pytest.param(
+                build_break("bad", test_file="tests/unit/test_sorce.py"),
+                "bad: tests/unit/test_sorce.py isn't a file in",
+                id="test_file_missing",
+            ),
+            pytest.param(
+                build_break("bad", tree="unti"),
+                "bad: tests/unti isn't a folder in",
+                id="tree_missing",
+            ),
+            pytest.param(
                 build_break("bad", old="missing"),
                 "bad: the old text is in the file 0 times, not once",
                 id="old_text_missing",
@@ -211,6 +221,7 @@ class TestMainProblems:
                     build_break("several_runs", runs=2),
                     build_break("text_case", file="source.txt", old="café", new="Café"),
                     build_break("text_layout", file="source.txt", new="1 "),
+                    build_break("whole_tests_folder", tree="."),
                     UNUSABLE_BREAK,
                 ],
                 ["caught_before", "2"],
@@ -392,8 +403,9 @@ class TestMainScript:
     def run_script(self, tmp_path):
         breaks = json.dumps([build_break("café", old="missing")], ensure_ascii=False)
         (tmp_path / "breaks.json").write_text(breaks, encoding="utf-8")
-        (tmp_path / "copy").mkdir()
+        (tmp_path / "copy" / "tests" / "unit").mkdir(parents=True)
         (tmp_path / "copy" / "source.py").touch()
+        (tmp_path / "copy" / "tests" / "unit" / "test_source.py").touch()
         return lambda *arguments: subprocess.run(
             [sys.executable, run_breaks.__file__, *arguments],
             cwd=tmp_path,

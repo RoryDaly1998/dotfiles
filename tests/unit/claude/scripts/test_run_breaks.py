@@ -312,6 +312,25 @@ class TestMain:
             run_breaks.main()
         assert too_early == [False]
 
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        ("count", "lines"),
+        [
+            pytest.param(19, [], id="just_under_20"),
+            pytest.param(20, ["20 of 20 breaks run"], id="exactly_20"),
+            pytest.param(21, ["20 of 21 breaks run"], id="just_over_20"),
+            pytest.param(40, ["20 of 40 breaks run", "40 of 40 breaks run"], id="twice_20"),
+        ],
+    )
+    def test_calls_print_after_every_20_chosen_breaks(self, arguments, mocker, count, lines):
+        """Without flush, the lines would only show at the end when the output goes to a file."""
+        arguments.names = [str(number) for number in range(count)]
+        breaks = [build_break(name) for name in [*arguments.names, "not_chosen"]]
+        arguments.breaks.write_text(json.dumps(breaks), encoding="utf-8")
+        output = mocker.patch.object(run_breaks, "print", create=True)
+        run_breaks.main()
+        assert output.call_args_list == [call(line, flush=True) for line in lines]
+
     def test_calls_print_results_with_chosen_breaks_and_field(self, arguments, print_results):
         arguments.names = ["first"]
         run_breaks.main()
@@ -644,6 +663,17 @@ class TestCheckSetup:
 
 
 class TestCommand:
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "target", [pytest.param(NODE_FILE, id="node"), pytest.param(BATS_FILE, id="bats")]
+    )
+    def test_returns_same_command_when_the_tool_cannot_stop_at_first(self, worker, target):
+        commands = [
+            run_breaks._command(target, worker, worker / "run", stop_at_first)
+            for stop_at_first in (False, True)
+        ]
+        assert commands[0] == commands[1]
+
     @pytest.mark.parametrize(
         ("target", "pattern"),
         [
@@ -718,7 +748,7 @@ class TestCommand:
             "$result = Invoke-Pester -Configuration $config",
             "$result.Failed | ForEach-Object { 'FAILED ' + $_.ExpandedPath }",
             "$result.FailedContainers | ForEach-Object { 'FAILED ' + $_.Item }",
-            "exit [int]($result.Result -ne 'Passed')",
+            "exit [int]($result.Result -ne 'Passed' -or $result.PassedCount -eq 0)",
             "",
         ]
         command = ["shell", "-NoProfile", "-Command", "\n".join(script)]
@@ -767,6 +797,11 @@ class TestFindProblem:
         return tmp_path
 
     @pytest.fixture(autouse=True)
+    def own_tests(self, tmp_path):
+        (tmp_path / "tests" / "unit").mkdir(parents=True)
+        (tmp_path / "tests" / "unit" / "test_source.py").touch()
+
+    @pytest.fixture(autouse=True)
     def parse(self, mocker):
         return mocker.patch.object(run_breaks, "_parse", side_effect=["old", "new"])
 
@@ -796,9 +831,21 @@ class TestFindProblem:
             ),
             pytest.param(
                 "pytest",
-                {"filter": "a", "old": "b"},
+                {"filter": "a", "test_file": "tests/a.py"},
                 "pytest tests can't have a filter",
-                id="filter_before_old_text",
+                id="filter_before_test_file",
+            ),
+            pytest.param(
+                "pytest",
+                {"test_file": "tests/a.py", "tree": "b"},
+                "tests/a.py isn't a file in {folder}",
+                id="test_file_before_tree",
+            ),
+            pytest.param(
+                "pytest",
+                {"tree": "b", "old": "b"},
+                "tests/b isn't a folder in {folder}",
+                id="tree_before_old_text",
             ),
         ],
     )
@@ -882,6 +929,35 @@ class TestFindProblem:
     ):
         tool.return_value = name
         assert run_breaks._find_problem(build_break(filter=value), folder) == expected
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "test_file",
+        [
+            pytest.param("tests/unit/test_sorce.py", id="missing"),
+            pytest.param("tests/unit", id="folder"),
+        ],
+    )
+    def test_returns_that_test_file_is_not_a_file_in_the_folder(self, folder, test_file):
+        """A tool can pass when it finds no tests, and the break would look missed."""
+        result = run_breaks._find_problem(build_break(test_file=test_file), folder)
+        assert result == f"{test_file} isn't a file in {folder}"
+
+    @pytest.mark.doc_example
+    @pytest.mark.parametrize(
+        "tree",
+        [
+            pytest.param("unti", id="missing"),
+            pytest.param("unit/test_source.py", id="file"),
+        ],
+    )
+    def test_returns_that_tree_is_not_a_folder_in_tests(self, folder, tree):
+        result = run_breaks._find_problem(build_break(tree=tree), folder)
+        assert result == f"tests/{tree} isn't a folder in {folder}"
+
+    @pytest.mark.doc_example
+    def test_returns_none_when_tree_is_the_whole_tests_folder(self, folder):
+        assert run_breaks._find_problem(build_break(tree="."), folder) is None
 
     def test_calls_read_text_with_utf_8(self, folder, mocker):
         """Before Python 3.15, a file is read in the system's encoding unless one is given."""
@@ -1532,6 +1608,13 @@ class TestRunBreak:
         with contextlib.suppress(KeyError, OSError, UnicodeEncodeError):
             run_breaks._run_break(item, workers, 45, False)
         assert put_back == [(worker, "é = 1\r\n".encode())]
+
+    def test_puts_worker_back_when_the_file_cannot_be_read(self, source, item, worker, workers):
+        """Another break would otherwise wait for a worker for ever, and hide the error."""
+        source.unlink()
+        with contextlib.suppress(FileNotFoundError):
+            run_breaks._run_break(item, workers, 45, False)
+        assert workers.get_nowait() == worker
 
     def test_puts_worker_back_when_the_file_cannot_be_restored(self, mocker, item, worker, workers):
         """Another break would otherwise wait for a worker for ever, and hide the error."""
